@@ -29,6 +29,8 @@ import net.wurstclient.util.json.JsonException;
 public final class HackList implements UpdateListener
 {
 	public final AimAssistHack aimAssistHack = new AimAssistHack();
+	public final net.wurstclient.hacks.AntiBanHack antiBanHack = new net.wurstclient.hacks.AntiBanHack();
+	public final net.wurstclient.hacks.AutoElytraHack autoElytraHack = new net.wurstclient.hacks.AutoElytraHack();
 	public final AirPlaceHack airPlaceHack = new AirPlaceHack();
 	public final AnchorAuraHack anchorAuraHack = new AnchorAuraHack();
 	public final AntiAfkHack antiAfkHack = new AntiAfkHack();
