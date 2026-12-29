@@ -68,9 +68,15 @@ public final class NavigatorMainScreen extends NavigatorScreen
 
 	private void rebuildDisplayList(String searchText)
 	{
-		newText = newText.toLowerCase().trim();
-			rebuildDisplayList(newText);
-			lastSearchText = newText;
+		Navigator navigator = WurstClient.INSTANCE.getNavigator();
+		if(searchText.isEmpty())
+			navigator.copyNavigatorList(navigatorDisplayList);
+		else
+			navigator.getSearchResults(navigatorDisplayList, searchText);
+
+		navigatorDisplayList.removeIf(f -> !matchesSelectedTab(f));
+		setContentHeight(navigatorDisplayList.size() / 3 * 20);
+		selectedFeature = 0;
 	}
 	
 	public NavigatorMainScreen()
@@ -219,19 +225,9 @@ public final class NavigatorMainScreen extends NavigatorScreen
 		String newText = searchBar.getValue();
 		if(clickTimer == -1 && !newText.equals(lastSearchText))
 		{
-			Navigator navigator = WurstClient.INSTANCE.getNavigator();
-			
-			if(newText.isEmpty())
-				navigator.copyNavigatorList(navigatorDisplayList);
-			else
-			{
-				newText = newText.toLowerCase().trim();
-				navigator.getSearchResults(navigatorDisplayList, newText);
-			}
-			
-			setContentHeight(navigatorDisplayList.size() / 3 * 20);
+			newText = newText.toLowerCase().trim();
+			rebuildDisplayList(newText);
 			lastSearchText = newText;
-			selectedFeature = 0;
 		}
 		
 		if(expanding)
