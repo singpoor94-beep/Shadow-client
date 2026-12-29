@@ -19,6 +19,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import net.wurstclient.Category;
 import net.wurstclient.Feature;
 import net.wurstclient.WurstClient;
 import net.wurstclient.clickgui.ClickGui;
@@ -41,6 +42,36 @@ public final class NavigatorMainScreen extends NavigatorScreen
 	private int clickTimer = -1;
 	private boolean expanding = false;
 	private Feature expandingFeature;
+	private static int selectedTab = 0;
+	private int hoveredTab = -1;
+	private static final String[] TAB_NAMES = {"All", "Combat", "Movement",
+		"Render", "Utility", "World"};
+
+	private boolean matchesSelectedTab(Feature f)
+	{
+		if(selectedTab == 0)
+			return true;
+		Category c = f.getCategory();
+		if(c == null)
+			return selectedTab == 4;
+		return switch(selectedTab)
+		{
+			case 1 -> c == Category.COMBAT;
+			case 2 -> c == Category.MOVEMENT;
+			case 3 -> c == Category.RENDER;
+			case 4 -> c == Category.OTHER || c == Category.ITEMS
+				|| c == Category.CHAT || c == Category.FUN;
+			case 5 -> c == Category.BLOCKS;
+			default -> true;
+		};
+	}
+
+	private void rebuildDisplayList(String searchText)
+	{
+		newText = newText.toLowerCase().trim();
+			rebuildDisplayList(newText);
+			lastSearchText = newText;
+	}
 	
 	public NavigatorMainScreen()
 	{
@@ -121,6 +152,14 @@ public final class NavigatorMainScreen extends NavigatorScreen
 			return;
 		}
 		
+		if(hoveredTab != -1 && button == GLFW.GLFW_MOUSE_BUTTON_LEFT)
+		{
+			selectedTab = hoveredTab;
+			rebuildDisplayList(searchBar.getValue().toLowerCase().trim());
+			scroll = 0;
+			return;
+		}
+
 		if(hoveredFeature == -1)
 			return;
 		
@@ -232,18 +271,50 @@ public final class NavigatorMainScreen extends NavigatorScreen
 				partialTicks);
 		}
 		
+		// category tabs
+		if(!clickTimerRunning)
+		{
+			hoveredTab = -1;
+			int tabCount = TAB_NAMES.length;
+			int tabW = 50;
+			int tabGap = 2;
+			int totalW = tabCount * tabW + (tabCount - 1) * tabGap;
+			int startX = middleX - totalW / 2;
+			int tabY = 54;
+			int tabH = 16;
+
+			for(int t = 0; t < tabCount; t++)
+			{
+				int tx = startX + t * (tabW + tabGap);
+				boolean hov = mouseX >= tx && mouseX < tx + tabW
+					&& mouseY >= tabY && mouseY < tabY + tabH;
+				if(hov)
+					hoveredTab = t;
+
+				int bg = t == selectedTab ? 0xCC1E90FF
+					: (hov ? 0xAA3A3A48 : 0x8814141A);
+				extractor.fill(tx, tabY, tx + tabW, tabY + tabH, bg);
+
+				String label = TAB_NAMES[t];
+				int lw = WurstClient.MC.font.width(label);
+				extractor.text(WurstClient.MC.font, label,
+					tx + (tabW - lw) / 2, tabY + 4,
+					t == selectedTab ? 0xFFFFFFFF : txtColor, false);
+			}
+		}
+
 		// feature list
 		int listX = middleX - 154;
 		if(!clickTimerRunning)
 			hoveredFeature = -1;
 		
-		extractor.enableScissor(0, 59, width, height - 42);
+		extractor.enableScissor(0, 74, width, height - 42);
 		
 		for(int i = Math.max(-scroll * 3 / 20 - 3, 0); i < navigatorDisplayList
 			.size(); i++)
 		{
 			int featureX = listX + 104 * (i % 3);
-			int featureY = 60 + i / 3 * 20 + scroll;
+			int featureY = 76 + i / 3 * 20 + scroll;
 			
 			if(featureY < 40)
 				continue;
