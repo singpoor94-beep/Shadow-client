@@ -2,7 +2,7 @@ name: Build Shadow Client (MC 26.2)
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "mc26.2" ]
   workflow_dispatch:
 
 jobs:
