@@ -77,10 +77,12 @@ public final class NavigatorMainScreen extends NavigatorScreen
 	{
 		Navigator navigator = WurstClient.INSTANCE.getNavigator();
 		if(searchText.isEmpty())
+		{
 			navigator.copyNavigatorList(navigatorDisplayList);
-		navigatorDisplayList.removeIf(f -> !matchesSelectedTab(f));
-		else
+		}else
+		{
 			navigator.getSearchResults(navigatorDisplayList, searchText);
+		}
 
 		navigatorDisplayList.removeIf(f -> !matchesSelectedTab(f));
 		setContentHeight(navigatorDisplayList.size() / 3 * 20);
@@ -94,6 +96,7 @@ public final class NavigatorMainScreen extends NavigatorScreen
 		
 		Navigator navigator = WurstClient.INSTANCE.getNavigator();
 		navigator.copyNavigatorList(navigatorDisplayList);
+		navigatorDisplayList.removeIf(f -> !matchesSelectedTab(f));
 	}
 	
 	@Override
