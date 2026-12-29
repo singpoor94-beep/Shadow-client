@@ -26,10 +26,11 @@ import net.wurstclient.mixinterface.IKeyMapping;
 import net.wurstclient.settings.CheckboxSetting;
 import net.wurstclient.settings.SliderSetting;
 import net.wurstclient.settings.SliderSetting.ValueDisplay;
+import net.wurstclient.util.InventoryUtils;
 import net.wurstclient.util.ItemUtils;
 
 @SearchTags({"pre pot", "prepot", "buff", "auto buff", "potions", "strength",
-	"speed", "fire resistance"})
+	"speed", "fire resistance", "inv pot"})
 public final class PrePotHack extends Hack implements UpdateListener
 {
 	private final CheckboxSetting useStrength = new CheckboxSetting("Strength",
@@ -49,6 +50,16 @@ public final class PrePotHack extends Hack implements UpdateListener
 		"Skips any potion whose active effect still has more than this many seconds left.",
 		20, 5, 120, 5, ValueDisplay.INTEGER.withSuffix("s"));
 
+	private final CheckboxSetting allowInventoryMacro = new CheckboxSetting(
+		"Inventory Macro",
+		"If a needed potion is not in your hotbar, swaps it from your main inventory, uses it, and swaps your item back.",
+		true);
+
+	private final SliderSetting macroSwapDelayTicks = new SliderSetting(
+		"Macro Swap Delay",
+		"Ticks to wait after pulling a potion from your inventory before using it.",
+		1, 1, 5, 1, ValueDisplay.INTEGER.withSuffix("t"));
+
 	private final SliderSetting throwDelayTicks = new SliderSetting(
 		"Throw Delay", "Ticks to wait between throwing splash potions.", 2, 1,
 		10, 1, ValueDisplay.INTEGER.withSuffix("t"));
@@ -64,7 +75,7 @@ public final class PrePotHack extends Hack implements UpdateListener
 
 	private final CheckboxSetting allowDrinkables = new CheckboxSetting(
 		"Allow Drinkables",
-		"Also drinks normal potions if no splash potion for that effect is in your hotbar.",
+		"Also drinks normal potions if no splash potion for that effect is available.",
 		true);
 
 	private final List<Holder<MobEffect>> queue = new ArrayList<>();
@@ -72,8 +83,18 @@ public final class PrePotHack extends Hack implements UpdateListener
 	private float prevPitch;
 	private boolean pitchedDown;
 	private int waitTicks;
+
+	// Active drink state
 	private Holder<MobEffect> drinkingEffect;
 	private int drinkTicks;
+
+	// Active inventory macro state
+	private int macroInvSlot = -1;
+	private int macroHotbarSlot = -1;
+	private int pendingMacroUseSlot = -1;
+	private boolean pendingMacroIsSplash;
+	private Holder<MobEffect> pendingMacroEffect;
+	private boolean needRestoreMacro;
 
 	public PrePotHack()
 	{
@@ -84,6 +105,8 @@ public final class PrePotHack extends Hack implements UpdateListener
 		addSetting(useSpeed);
 		addSetting(useFireRes);
 		addSetting(minDurationSec);
+		addSetting(allowInventoryMacro);
+		addSetting(macroSwapDelayTicks);
 		addSetting(throwDelayTicks);
 		addSetting(lookDownSplash);
 		addSetting(restorePitch);
@@ -93,13 +116,14 @@ public final class PrePotHack extends Hack implements UpdateListener
 	@Override
 	protected void onEnable()
 	{
-		if(MC.player == null || MC.gameMode == null)
+		if(MC.player == null || MC.gameMode == null || MC.screen != null)
 		{
 			setEnabled(false);
 			return;
 		}
 
 		queue.clear();
+		clearMacroState();
 		int minTicks = minDurationSec.getValueI() * 20;
 		Inventory inv = MC.player.getInventory();
 
@@ -135,20 +159,45 @@ public final class PrePotHack extends Hack implements UpdateListener
 		}
 		if(MC.player != null)
 		{
+			restoreMacroSlotIfNeeded();
 			if(prevSlot >= 0 && prevSlot <= 8)
 				MC.player.getInventory().setSelectedSlot(prevSlot);
 			if(pitchedDown && restorePitch.isChecked())
 				MC.player.setXRot(prevPitch);
 		}
 		queue.clear();
+		clearMacroState();
 		prevSlot = -1;
 		pitchedDown = false;
+	}
+
+	private void clearMacroState()
+	{
+		macroInvSlot = -1;
+		macroHotbarSlot = -1;
+		pendingMacroUseSlot = -1;
+		pendingMacroIsSplash = false;
+		pendingMacroEffect = null;
+		needRestoreMacro = false;
+	}
+
+	private void restoreMacroSlotIfNeeded()
+	{
+		if(macroInvSlot >= 9 && macroInvSlot <= 35 && macroHotbarSlot >= 0
+			&& macroHotbarSlot <= 8 && MC.screen == null)
+		{
+			IMC.getGameMode().windowClick_SWAP(
+				InventoryUtils.toNetworkSlot(macroInvSlot), macroHotbarSlot);
+		}
+		macroInvSlot = -1;
+		macroHotbarSlot = -1;
+		needRestoreMacro = false;
 	}
 
 	@Override
 	public void onUpdate()
 	{
-		if(MC.player == null || MC.gameMode == null)
+		if(MC.player == null || MC.gameMode == null || MC.screen != null)
 		{
 			setEnabled(false);
 			return;
@@ -157,6 +206,7 @@ public final class PrePotHack extends Hack implements UpdateListener
 		int minTicks = minDurationSec.getValueI() * 20;
 		Inventory inv = MC.player.getInventory();
 
+		// 1. Finish drinking if currently drinking
 		if(drinkingEffect != null)
 		{
 			drinkTicks++;
@@ -175,46 +225,143 @@ public final class PrePotHack extends Hack implements UpdateListener
 		if(waitTicks-- > 0)
 			return;
 
-		while(!queue.isEmpty())
+		// 2. Restore macro-swapped hotbar item after finishing throw/drink
+		if(needRestoreMacro)
 		{
-			Holder<MobEffect> next = queue.remove(0);
-			if(hasEnoughDuration(next, minTicks))
-				continue;
+			restoreMacroSlotIfNeeded();
+			waitTicks = Math.max(1, throwDelayTicks.getValueI());
+			return;
+		}
 
-			int splashSlot = findPotion(inv, Items.SPLASH_POTION, next);
-			if(splashSlot != -1)
+		// 3. Use potion that was just pulled from main inventory
+		if(pendingMacroUseSlot != -1)
+		{
+			int slot = pendingMacroUseSlot;
+			boolean isSplash = pendingMacroIsSplash;
+			Holder<MobEffect> eff = pendingMacroEffect;
+			pendingMacroUseSlot = -1;
+			pendingMacroEffect = null;
+
+			if(isSplash)
 			{
 				if(lookDownSplash.isChecked())
 				{
 					MC.player.setXRot(90.0F);
 					pitchedDown = true;
 				}
-				inv.setSelectedSlot(splashSlot);
+				inv.setSelectedSlot(slot);
+				IMC.getGameMode().rightClickItem();
+				needRestoreMacro = true;
+				waitTicks = 1;
+				return;
+			}
+
+			if(pitchedDown && restorePitch.isChecked())
+			{
+				MC.player.setXRot(prevPitch);
+				pitchedDown = false;
+			}
+			inv.setSelectedSlot(slot);
+			MC.options.keyUse.setDown(true);
+			drinkingEffect = eff;
+			drinkTicks = 0;
+			needRestoreMacro = true;
+			return;
+		}
+
+		// 4. Process next needed potion from queue
+		while(!queue.isEmpty())
+		{
+			Holder<MobEffect> next = queue.remove(0);
+			if(hasEnoughDuration(next, minTicks))
+				continue;
+
+			// Hotbar splash potion first
+			int splashHotbar = findPotionRange(inv, 0, 8, Items.SPLASH_POTION,
+				next);
+			if(splashHotbar != -1)
+			{
+				if(lookDownSplash.isChecked())
+				{
+					MC.player.setXRot(90.0F);
+					pitchedDown = true;
+				}
+				inv.setSelectedSlot(splashHotbar);
 				IMC.getGameMode().rightClickItem();
 				waitTicks = Math.max(1, throwDelayTicks.getValueI());
 				return;
 			}
 
+			// Main inventory splash potion via macro swap
+			if(allowInventoryMacro.isChecked())
+			{
+				int splashInv = findPotionRange(inv, 9, 35, Items.SPLASH_POTION,
+					next);
+				if(splashInv != -1)
+				{
+					startMacroPull(inv, splashInv, true, next);
+					return;
+				}
+			}
+
+			// Drinkable potion fallback (hotbar then main inventory)
 			if(allowDrinkables.isChecked())
 			{
-				int drinkSlot = findPotion(inv, Items.POTION, next);
-				if(drinkSlot != -1)
+				int drinkHotbar =
+					findPotionRange(inv, 0, 8, Items.POTION, next);
+				if(drinkHotbar != -1)
 				{
 					if(pitchedDown && restorePitch.isChecked())
 					{
 						MC.player.setXRot(prevPitch);
 						pitchedDown = false;
 					}
-					inv.setSelectedSlot(drinkSlot);
+					inv.setSelectedSlot(drinkHotbar);
 					MC.options.keyUse.setDown(true);
 					drinkingEffect = next;
 					drinkTicks = 0;
 					return;
 				}
+
+				if(allowInventoryMacro.isChecked())
+				{
+					int drinkInv =
+						findPotionRange(inv, 9, 35, Items.POTION, next);
+					if(drinkInv != -1)
+					{
+						startMacroPull(inv, drinkInv, false, next);
+						return;
+					}
+				}
 			}
 		}
 
 		setEnabled(false);
+	}
+
+	private void startMacroPull(Inventory inv, int invSlot, boolean isSplash,
+		Holder<MobEffect> effect)
+	{
+		int targetHotbar = pickMacroHotbarSlot(inv);
+		IMC.getGameMode().windowClick_SWAP(
+			InventoryUtils.toNetworkSlot(invSlot), targetHotbar);
+		macroInvSlot = invSlot;
+		macroHotbarSlot = targetHotbar;
+		pendingMacroUseSlot = targetHotbar;
+		pendingMacroIsSplash = isSplash;
+		pendingMacroEffect = effect;
+		waitTicks = Math.max(1, macroSwapDelayTicks.getValueI());
+	}
+
+	private int pickMacroHotbarSlot(Inventory inv)
+	{
+		// Prefer an empty hotbar slot first so combat slots stay untouched
+		for(int i = 0; i <= 8; i++)
+			if(inv.getItem(i).isEmpty())
+				return i;
+		if(prevSlot >= 0 && prevSlot <= 8)
+			return prevSlot;
+		return 8;
 	}
 
 	private void addIfNeeded(Inventory inv, boolean enabled,
@@ -223,9 +370,10 @@ public final class PrePotHack extends Hack implements UpdateListener
 		if(!enabled || hasEnoughDuration(effect, minTicks))
 			return;
 
-		if(findPotion(inv, Items.SPLASH_POTION, effect) != -1
+		int maxSlot = allowInventoryMacro.isChecked() ? 35 : 8;
+		if(findPotionRange(inv, 0, maxSlot, Items.SPLASH_POTION, effect) != -1
 			|| (allowDrinkables.isChecked()
-				&& findPotion(inv, Items.POTION, effect) != -1))
+				&& findPotionRange(inv, 0, maxSlot, Items.POTION, effect) != -1))
 			queue.add(effect);
 	}
 
@@ -240,10 +388,10 @@ public final class PrePotHack extends Hack implements UpdateListener
 		return dur < 0 || dur > minTicks;
 	}
 
-	private int findPotion(Inventory inv, Item potionItem,
-		Holder<MobEffect> effect)
+	private int findPotionRange(Inventory inv, int minSlot, int maxSlot,
+		Item potionItem, Holder<MobEffect> effect)
 	{
-		for(int i = 0; i <= 8; i++)
+		for(int i = minSlot; i <= maxSlot; i++)
 		{
 			ItemStack stack = inv.getItem(i);
 			if(stack.is(potionItem) && ItemUtils.hasEffect(stack, effect))

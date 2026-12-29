@@ -18,6 +18,10 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.phys.Vec3;
 import net.wurstclient.Category;
 import net.wurstclient.SearchTags;
@@ -63,6 +67,16 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 	private final EnumSetting<Mode> mode = new EnumSetting<>("Mode",
 		"Auto Attack swaps to Mace (and optional Axe) and smashes automatically. Swap Only equips Mace while falling without swinging.",
 		Mode.values(), Mode.AUTO_ATTACK);
+
+	private final CheckboxSetting elytraDensityGroundBreach =
+		new CheckboxSetting("Elytra Density / Ground Breach",
+			"Uses your Density Mace when using Elytra, and strictly uses your Breach Mace when not using Elytra.",
+			true);
+
+	private final CheckboxSetting strictBreachWithoutElytra =
+		new CheckboxSetting("Strict Breach Only (No Elytra)",
+			"When not using Elytra, skips attacking if no Breach Mace is in your hotbar (never falls back to Density).",
+			true);
 
 	private final SliderSetting minFallHeight = new SliderSetting(
 		"Min Fall Height",
@@ -190,6 +204,8 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 		setCategory(Category.COMBAT);
 
 		addSetting(mode);
+		addSetting(elytraDensityGroundBreach);
+		addSetting(strictBreachWithoutElytra);
 		addSetting(minFallHeight);
 		addSetting(reach);
 		addSetting(elytraMaceDive);
@@ -523,12 +539,59 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 
 	private int findMaceSlot(Inventory inv)
 	{
+		if(!elytraDensityGroundBreach.isChecked())
+		{
+			for(int i = 0; i <= 8; i++)
+				if(inv.getItem(i).is(Items.MACE))
+					return i;
+			return -1;
+		}
+
+		boolean usingElytra = ShadowArmorUtils.isWearingElytra()
+			|| (MC.player != null && MC.player.isFallFlying());
+		ResourceKey<Enchantment> targetEnchant =
+			usingElytra ? Enchantments.DENSITY : Enchantments.BREACH;
+
+		int bestTargetSlot = -1;
+		int bestTargetLevel = 0;
+		int fallbackSlot = -1;
+
 		for(int i = 0; i <= 8; i++)
 		{
-			if(inv.getItem(i).is(Items.MACE))
-				return i;
+			ItemStack stack = inv.getItem(i);
+			if(!stack.is(Items.MACE))
+				continue;
+
+			if(fallbackSlot == -1)
+				fallbackSlot = i;
+
+			int lvl = getMaceEnchantLevel(stack, targetEnchant);
+			if(lvl > bestTargetLevel)
+			{
+				bestTargetLevel = lvl;
+				bestTargetSlot = i;
+			}
 		}
-		return -1;
+
+		if(bestTargetSlot != -1)
+			return bestTargetSlot;
+
+		if(!usingElytra && strictBreachWithoutElytra.isChecked())
+			return -1;
+
+		return fallbackSlot;
+	}
+
+	private int getMaceEnchantLevel(ItemStack stack,
+		ResourceKey<Enchantment> key)
+	{
+		var enchants = EnchantmentHelper.getEnchantmentsForCrafting(stack);
+		for(var entry : enchants.entrySet())
+		{
+			if(entry.getKey().unwrapKey().orElse(null) == key)
+				return entry.getIntValue();
+		}
+		return 0;
 	}
 
 	private int findBestAxeSlot(Inventory inv)

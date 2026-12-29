@@ -58,12 +58,16 @@ public final class ShadowArmorUtils
 		ItemStack currentChest =
 			WurstClient.MC.player.getItemBySlot(EquipmentSlot.CHEST);
 
-		if(currentChest.isEmpty())
+		if(invSlot <= 8)
+		{
+			// Single atomic server packet for hotbar <-> chestplate (no cursor desync)
+			WurstClient.IMC.getGameMode().windowClick_SWAP(chestNetSlot, invSlot);
+		}else if(currentChest.isEmpty())
 		{
 			WurstClient.IMC.getGameMode().windowClick_QUICK_MOVE(targetNetSlot);
 		}else
 		{
-			// Exact 3-step in-place swap: target <-> chest armor slot
+			// Exact 3-step in-place swap for main inventory slots 9-35
 			WurstClient.IMC.getGameMode().windowClick_PICKUP(targetNetSlot);
 			WurstClient.IMC.getGameMode().windowClick_PICKUP(chestNetSlot);
 			WurstClient.IMC.getGameMode().windowClick_PICKUP(targetNetSlot);
