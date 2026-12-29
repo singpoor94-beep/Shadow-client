@@ -102,4 +102,11 @@ public final class ClickGuiHack extends Hack
 	{
 		return maxSettingsHeight.getValueI();
 	}
+	private final net.wurstclient.settings.CheckboxSetting cleanUi = new net.wurstclient.settings.CheckboxSetting("Clean Borderless UI", "Removes all GUI borders and outlines for a clean minimalist look.", true);
+	private final net.wurstclient.settings.CheckboxSetting shadowTheme = new net.wurstclient.settings.CheckboxSetting("Shadow Dark Theme", "Applies Shadow Client obsidian monochrome UI colors.", true);
+
+	public boolean isCleanUi()
+	{
+		return cleanUi.isChecked();
+	}
 }

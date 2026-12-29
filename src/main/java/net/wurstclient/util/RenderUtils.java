@@ -858,6 +858,7 @@ public enum RenderUtils
 	public static void drawBorder2D(GuiGraphicsExtractor extractor, float x1,
 		float y1, float x2, float y2, int color)
 	{
+		if(WurstClient.INSTANCE.getHax() != null && WurstClient.INSTANCE.getHax().clickGuiHack.isCleanUi()) return;
 		int scale = WurstClient.MC.getWindow().getGuiScale();
 		int x = (int)(x1 * scale);
 		int y = (int)(y1 * scale);
