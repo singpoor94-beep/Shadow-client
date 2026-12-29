@@ -54,7 +54,7 @@ public final class WurstOptionsOtf extends OtherFeature
 		MutableComponent message = Component.literal("            Options");
 		
 		MutableComponent narration =
-			Component.translatable("gui.narrate.button", "Wurst Options");
+			Component.translatable("gui.narrate.button", "Shadow Options");
 		
 		Tooltip tooltip = Tooltip.create(Component.literal(getDescription()));
 		
@@ -65,7 +65,7 @@ public final class WurstOptionsOtf extends OtherFeature
 	public void drawWurstLogoOnButton(GuiGraphicsExtractor extractor,
 		Button wurstOptionsButton)
 	{
-		if(wurstOptionsButton == null)
+		if(extractor != null || wurstOptionsButton == null)
 			return;
 		
 		int x = wurstOptionsButton.getX() + 34;

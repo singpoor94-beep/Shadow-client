@@ -168,7 +168,7 @@ public class WurstOptionsScreen extends Screen
 		int y1 = 40;
 		int y2 = height / 4 + 24 - 28;
 		
-		extractor.centeredText(tr, "Wurst Options", middleX, y1,
+		extractor.centeredText(tr, "Shadow Options", middleX, y1,
 			CommonColors.WHITE);
 		
 		extractor.centeredText(tr, "Settings", middleX - 104, y2,

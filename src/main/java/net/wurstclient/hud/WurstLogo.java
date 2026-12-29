@@ -1,8 +1,16 @@
+/*
+ * Copyright (c) 2014-2026 Wurst-Imperium and contributors.
+ *
+ * This source code is subject to the terms of the GNU General Public
+ * License, version 3. If a copy of the GPL was not distributed with this
+ * file, You can obtain one at: https://www.gnu.org/licenses/gpl-3.0.txt
+ */
 package net.wurstclient.hud;
 
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.wurstclient.WurstClient;
+import net.wurstclient.hacks.ShadowOptimizerHack;
 import net.wurstclient.other_features.WurstLogoOtf;
 
 public final class WurstLogo
@@ -13,9 +21,9 @@ public final class WurstLogo
 	private static final SmokeParticle[] PARTICLES = new SmokeParticle[PARTICLE_COUNT];
 	private static long lastFrameNanos = 0L;
 	private static float animTime = 0F;
+	private static float smoothFps = 60.0F;
 	private static int rngState = 0x5A17D09;
 
-	// Sharp gothic / evil vector-pixel glyphs for "SHADOW"
 	private static final String[][] GLYPHS = {
 		{ // S
 			"  ##### #",
@@ -113,34 +121,37 @@ public final class WurstLogo
 			return;
 
 		long now = System.nanoTime();
-		float dt = lastFrameNanos == 0L ? 0.016F
+		float rawDt = lastFrameNanos == 0L ? 0.016F
 			: (now - lastFrameNanos) / 1_000_000_000.0F;
 		lastFrameNanos = now;
-		if(dt > 0.05F)
-			dt = 0.05F;
+		if(rawDt > 0.0005F)
+			smoothFps = smoothFps * 0.90F + (1.0F / rawDt) * 0.10F;
+		float dt = Math.min(rawDt, 0.05F);
 		animTime += dt;
 
 		int baseX = 10;
 		int baseY = 10;
 
-		// 1. Smooth rising volumetric black-smoke plumes
-		renderSmoke(extractor, dt, baseX, baseY);
+		int activeCount =
+			ShadowOptimizerHack.getEffectiveSmokeCount(PARTICLE_COUNT, smoothFps);
+		boolean fastMode = ShadowOptimizerHack.isFastSmoke(smoothFps);
+
+		if(activeCount > 0)
+			renderSmoke(extractor, dt, baseX, baseY, activeCount, fastMode);
 
 		extractor.guiRenderState.up();
 
-		// 2. Evil gothic "SHADOW" title with monochrome vertical gradient
-		renderGothicTitle(extractor, baseX, baseY);
+		renderGothicTitle(extractor, baseX, baseY, fastMode);
 
-		// 3. Borderless subtitle
 		Font font = WurstClient.MC.font;
 		String sub = "C L I E N T  v" + WurstClient.VERSION;
 		extractor.text(font, sub, baseX + 2, baseY + 25, 0xFFB8B8C4, true);
 	}
 
 	private void renderSmoke(GuiGraphicsExtractor extractor, float dt,
-		int baseX, int baseY)
+		int baseX, int baseY, int activeCount, boolean fastMode)
 	{
-		for(int i = 0; i < PARTICLE_COUNT; i++)
+		for(int i = 0; i < activeCount; i++)
 		{
 			SmokeParticle p = PARTICLES[i];
 			p.age += dt;
@@ -153,7 +164,6 @@ public final class WurstLogo
 			p.x += (p.vx + curl) * dt;
 			p.y -= p.vy * dt;
 
-			// Smooth fade-in then cubic fade-out
 			float alphaFactor;
 			if(progress < 0.18F)
 				alphaFactor = progress / 0.18F;
@@ -168,7 +178,15 @@ public final class WurstLogo
 			int cy = baseY + Math.round(p.y);
 			int r = Math.max(2, Math.round(radius));
 
-			// Layered soft-alpha quads for smooth misty edges
+			if(fastMode)
+			{
+				int a = clampAlpha(alphaFactor * p.peakAlpha * 0.45F);
+				if(a > 2)
+					extractor.fill(cx - r, cy - r, cx + r, cy + r,
+						(a << 24) | 0x0A0A0E);
+				continue;
+			}
+
 			int aOuter = clampAlpha(alphaFactor * p.peakAlpha * 0.22F);
 			int aMid = clampAlpha(alphaFactor * p.peakAlpha * 0.44F);
 			int aInner = clampAlpha(alphaFactor * p.peakAlpha * 0.72F);
@@ -190,7 +208,7 @@ public final class WurstLogo
 	}
 
 	private void renderGothicTitle(GuiGraphicsExtractor extractor, int baseX,
-		int baseY)
+		int baseY, boolean fastMode)
 	{
 		int scale = 2;
 		int cursorX = baseX;
@@ -206,7 +224,6 @@ public final class WurstLogo
 			for(int r = 0; r < rows; r++)
 			{
 				String row = glyph[r];
-				// Bright silver-white crown fading to dark obsidian steel
 				int shade = 246 - (r * 13);
 				int fgColor = 0xFF000000 | (shade << 16) | (shade << 8)
 					| Math.min(255, shade + 6);
@@ -219,9 +236,9 @@ public final class WurstLogo
 					int px = cursorX + c * scale;
 					int py = baseY + r * scale;
 
-					// Soft dark shadow halo + razor glyph body
-					extractor.fill(px - 1, py + 1, px + scale + 2,
-						py + scale + 2, auraColor);
+					if(!fastMode)
+						extractor.fill(px - 1, py + 1, px + scale + 2,
+							py + scale + 2, auraColor);
 					extractor.fill(px, py, px + scale, py + scale, fgColor);
 				}
 			}

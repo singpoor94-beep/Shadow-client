@@ -57,6 +57,8 @@ public final class ClickGuiHack extends Hack
 		addSetting(ttOpacity);
 		addSetting(maxHeight);
 		addSetting(maxSettingsHeight);
+		addSetting(cleanUi);
+		addSetting(shadowTheme);
 	}
 	
 	@Override
@@ -68,22 +70,22 @@ public final class ClickGuiHack extends Hack
 	
 	public float[] getBackgroundColor()
 	{
-		return bgColor.getColorF();
+		return shadowTheme.isChecked() ? new float[]{0.055F, 0.055F, 0.070F} : bgColor.getColorF();
 	}
 	
 	public float[] getAccentColor()
 	{
-		return acColor.getColorF();
+		return shadowTheme.isChecked() ? new float[]{0.18F, 0.18F, 0.22F} : acColor.getColorF();
 	}
 	
 	public int getTextColor()
 	{
-		return txtColor.getColorI();
+		return shadowTheme.isChecked() ? 0xFFF2F2F7 : txtColor.getColorI();
 	}
 	
 	public float getOpacity()
 	{
-		return opacity.getValueF();
+		return shadowTheme.isChecked() ? 0.82F : opacity.getValueF();
 	}
 	
 	public float getTooltipOpacity()
