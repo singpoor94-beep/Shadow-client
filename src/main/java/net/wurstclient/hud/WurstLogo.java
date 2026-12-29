@@ -9,9 +9,11 @@ package net.wurstclient.hud;
 
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.chat.Component;
 import net.wurstclient.WurstClient;
 import net.wurstclient.hacks.ShadowOptimizerHack;
 import net.wurstclient.other_features.WurstLogoOtf;
+import net.wurstclient.util.ShadowFonts;
 
 public final class WurstLogo
 {
@@ -141,11 +143,41 @@ public final class WurstLogo
 
 		extractor.guiRenderState.up();
 
-		renderGothicTitle(extractor, baseX, baseY, fastMode);
-
 		Font font = WurstClient.MC.font;
-		String sub = "C L I E N T  v" + WurstClient.VERSION;
-		extractor.text(font, sub, baseX + 2, baseY + 25, 0xFFB8B8C4, true);
+		if(ShadowFonts.isVectorLogo())
+		{
+			renderGothicTitle(extractor, baseX, baseY, fastMode);
+			Component sub = ShadowFonts.ui("C L I E N T  v" + WurstClient.VERSION);
+			extractor.text(font, sub, baseX + 2, baseY + 25, 0xFFB8B8C4, true);
+		}else
+		{
+			renderTtfTitle(extractor, font, baseX, baseY, fastMode);
+			Component sub = ShadowFonts.ui("CLIENT  v" + WurstClient.VERSION);
+			extractor.text(font, sub, baseX + 2, baseY + 24, 0xFFB8B8C4, true);
+		}
+	}
+
+	private void renderTtfTitle(GuiGraphicsExtractor extractor, Font font,
+		int baseX, int baseY, boolean fastMode)
+	{
+		Component title = ShadowFonts.logo("SHADOW");
+		float pulse = 0.5F + 0.5F * (float)Math.sin(animTime * 2.2F);
+		int shade = 232 + Math.round(pulse * 22);
+		int fgColor =
+			0xFF000000 | (shade << 16) | (shade << 8) | Math.min(255, shade + 6);
+
+		extractor.pose().pushMatrix();
+		extractor.pose().translate(baseX, baseY);
+		extractor.pose().scale(2.3F, 2.3F);
+
+		if(!fastMode)
+		{
+			extractor.text(font, title, -1, 1, 0xAA040406, false);
+			extractor.text(font, title, 1, 1, 0xCC040406, false);
+		}
+		extractor.text(font, title, 0, 0, fgColor, true);
+
+		extractor.pose().popMatrix();
 	}
 
 	private void renderSmoke(GuiGraphicsExtractor extractor, float dt,

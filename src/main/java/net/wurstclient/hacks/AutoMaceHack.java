@@ -35,9 +35,10 @@ import net.wurstclient.settings.filters.*;
 import net.wurstclient.util.BlockUtils;
 import net.wurstclient.util.EntityUtils;
 import net.wurstclient.util.RotationUtils;
+import net.wurstclient.util.ShadowArmorUtils;
 
 @SearchTags({"auto mace", "mace swap", "mace smash", "breach swap",
-	"elytra mace"})
+	"elytra mace", "mace dive"})
 public final class AutoMaceHack extends Hack implements UpdateListener
 {
 	public enum Mode
@@ -69,8 +70,28 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 		1.5, 0.5, 25.0, 0.1, ValueDisplay.DECIMAL.withSuffix("m"));
 
 	private final SliderSetting reach = new SliderSetting("Reach",
-		"Maximum distance to acquire a target.", 3.0, 2.0, 5.0, 0.05,
+		"Maximum distance to attack a target.", 3.0, 2.0, 5.0, 0.05,
 		ValueDisplay.DECIMAL.withSuffix("m"));
+
+	private final CheckboxSetting elytraMaceDive = new CheckboxSetting(
+		"Elytra Mace Dive",
+		"While flying with Elytra, looking at an enemy in range automatically puts on your Chestplate (in-place swap) and smashes with Mace while falling.",
+		true);
+
+	private final SliderSetting elytraSwapRange = new SliderSetting(
+		"Elytra Swap Range",
+		"Distance while gliding at which Chestplate is swapped on so you drop into a mid-air Mace smash.",
+		4.0, 2.5, 7.5, 0.1, ValueDisplay.DECIMAL.withSuffix("m"));
+
+	private final CheckboxSetting diveLookRequired = new CheckboxSetting(
+		"Dive Look Check",
+		"Requires aiming at the target (crosshair or tight angle) before swapping off Elytra.",
+		true);
+
+	private final CheckboxSetting instantDiveSmash = new CheckboxSetting(
+		"Instant Dive Smash",
+		"Allows smashing immediately in mid-air right after unequipping Elytra while falling.",
+		true);
 
 	private final FovSliderSetting fov = new FovSliderSetting(this, 75);
 
@@ -89,8 +110,8 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 
 	private final SliderSetting swapDelayTicks = new SliderSetting(
 		"Swap Delay",
-		"Ticks to wait after switching to Mace or Axe before attacking.", 1, 0,
-		4, 1, ValueDisplay.INTEGER.withSuffix("t"));
+		"Ticks to wait after switching to Chestplate/Mace/Axe before attacking.",
+		1, 0, 4, 1, ValueDisplay.INTEGER.withSuffix("t"));
 
 	private final CheckboxSetting swapBack = new CheckboxSetting("Swap Back",
 		"Restores your previous hotbar slot after attacking or landing.", true);
@@ -107,7 +128,8 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 
 	private final CheckboxSetting allowWhileGliding = new CheckboxSetting(
 		"Allow While Gliding",
-		"Allows AutoMace to trigger during Elytra dive attacks.", true);
+		"Allows AutoMace to trigger during Elytra glide if no Chestplate is available.",
+		true);
 
 	private final CheckboxSetting checkLOS = new CheckboxSetting(
 		"Check line of sight",
@@ -159,6 +181,8 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 	private Entity pendingTarget;
 	private int attackWaitTicks;
 	private long lastAttackTimeMs;
+	private boolean elytraDiveArmed;
+	private long elytraDiveExpiresAtMs;
 
 	public AutoMaceHack()
 	{
@@ -168,6 +192,10 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 		addSetting(mode);
 		addSetting(minFallHeight);
 		addSetting(reach);
+		addSetting(elytraMaceDive);
+		addSetting(elytraSwapRange);
+		addSetting(diveLookRequired);
+		addSetting(instantDiveSmash);
 		addSetting(fov);
 		addSetting(crosshairOnly);
 		addSetting(attackDelayMs);
@@ -209,6 +237,8 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 		pendingShieldBreak = false;
 		pendingTarget = null;
 		attackWaitTicks = 0;
+		elytraDiveArmed = false;
+		elytraDiveExpiresAtMs = 0L;
 	}
 
 	@Override
@@ -219,6 +249,10 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 
 		long now = System.currentTimeMillis();
 		Inventory inv = MC.player.getInventory();
+
+		if(MC.player.onGround() || MC.player.isInWater()
+			|| now > elytraDiveExpiresAtMs)
+			elytraDiveArmed = false;
 
 		if(pendingSwapBack && now >= swapBackAtMs)
 		{
@@ -238,7 +272,6 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 		double effectiveReach = AntiBanHack.getSafeReach(reach.getValue());
 		double reachSq = effectiveReach * effectiveReach;
 
-		// Process queued Axe -> Mace shield break or delayed Mace smash
 		if(pendingAttack)
 		{
 			if(pendingTarget == null || !pendingTarget.isAlive()
@@ -289,6 +322,7 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 				MC.gameMode.attack(MC.player, pendingTarget);
 				swingHand.swing(InteractionHand.MAIN_HAND);
 				lastAttackTimeMs = now;
+				elytraDiveArmed = false;
 			}
 
 			pendingAttack = false;
@@ -297,9 +331,57 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 			return;
 		}
 
+		int maceSlot = findMaceSlot(inv);
+		if(maceSlot == -1)
+			return;
+
 		boolean gliding = MC.player.isFallFlying();
+
+		if(gliding && elytraMaceDive.isChecked()
+			&& ShadowArmorUtils.isWearingElytra())
+		{
+			double swapDist =
+				Math.max(effectiveReach, elytraSwapRange.getValue());
+			Entity diveTarget = findDiveTarget(swapDist, swapDist * swapDist);
+			if(diveTarget != null)
+			{
+				int chestSlot = ShadowArmorUtils.findBestChestplateSlot(false);
+				if(chestSlot != -1)
+				{
+					ShadowArmorUtils.swapWithChestSlot(chestSlot);
+					elytraDiveArmed = true;
+					elytraDiveExpiresAtMs = now + 2500L;
+
+					if(previousSlot == -1 && inv.getSelectedSlot() != maceSlot)
+						previousSlot = inv.getSelectedSlot();
+					pendingSwapBack = false;
+					inv.setSelectedSlot(maceSlot);
+
+					if(mode.getSelected() == Mode.AUTO_ATTACK && EntityUtils
+						.distanceToHitboxSq(diveTarget) <= reachSq)
+					{
+						boolean needsShield = shieldBreak.isChecked()
+							&& diveTarget instanceof LivingEntity le
+							&& le.isBlocking() && findBestAxeSlot(inv) != -1;
+						pendingAttack = true;
+						pendingShieldBreak = needsShield;
+						pendingTarget = diveTarget;
+						attackWaitTicks = Math.max(1, Math.max(
+							swapDelayTicks.getValueI(),
+							AntiBanHack.getMinSwapTicks()));
+					}
+					return;
+				}
+			}
+		}
+
+		boolean diveFallReady = elytraDiveArmed && instantDiveSmash.isChecked()
+			&& !MC.player.onGround() && !MC.player.isInWater()
+			&& MC.player.getDeltaMovement().y <= 0.15;
+
 		boolean fallValid = !MC.player.onGround() && !MC.player.isInWater()
 			&& (MC.player.fallDistance >= minFallHeight.getValue()
+				|| diveFallReady
 				|| (allowWhileGliding.isChecked() && gliding));
 
 		if(!fallValid)
@@ -311,10 +393,6 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 			}
 			return;
 		}
-
-		int maceSlot = findMaceSlot(inv);
-		if(maceSlot == -1)
-			return;
 
 		Entity target = findTarget(effectiveReach, reachSq);
 		if(target == null)
@@ -384,6 +462,7 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 		MC.gameMode.attack(MC.player, target);
 		swingHand.swing(InteractionHand.MAIN_HAND);
 		lastAttackTimeMs = now;
+		elytraDiveArmed = false;
 		scheduleSwapBack(now);
 	}
 
@@ -397,10 +476,34 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 			now + swapBackDelayMs.getValueI() + AntiBanHack.getJitterMs();
 	}
 
+	private Entity findDiveTarget(double maxDist, double maxDistSq)
+	{
+		Vec3 eye = MC.player.getEyePosition();
+		Vec3 rayEnd = eye.add(MC.player.getLookAngle().scale(maxDist + 1.0));
+
+		Stream<Entity> stream = EntityUtils.getMeleeAttackableEntities()
+			.filter(e -> EntityUtils.distanceToHitboxSq(e) <= maxDistSq)
+			.filter(fov.asEntityPredicate(e -> e.getBoundingBox().getCenter()))
+			.filter(e -> !diveLookRequired.isChecked()
+				|| e.getBoundingBox().inflate(0.25).clip(eye, rayEnd).isPresent()
+				|| RotationUtils.getYawPitchDistanceToLookVec(
+					e.getBoundingBox().getCenter()) <= 18.0)
+			.filter(e -> !checkLOS.isChecked()
+				|| BlockUtils.hasLineOfSight(e.getBoundingBox().getCenter()));
+
+		stream = entityFilters.applyTo(stream);
+
+		return stream.min(Comparator.comparingDouble(
+			e -> RotationUtils.getYawPitchDistanceToLookVec(
+				e.getBoundingBox().getCenter())))
+			.orElse(null);
+	}
+
 	private Entity findTarget(double effectiveReach, double reachSq)
 	{
 		Vec3 eye = MC.player.getEyePosition();
-		Vec3 rayEnd = eye.add(MC.player.getLookAngle().scale(effectiveReach + 0.5));
+		Vec3 rayEnd =
+			eye.add(MC.player.getLookAngle().scale(effectiveReach + 0.5));
 
 		Stream<Entity> stream = EntityUtils.getMeleeAttackableEntities()
 			.filter(e -> EntityUtils.distanceToHitboxSq(e) <= reachSq)

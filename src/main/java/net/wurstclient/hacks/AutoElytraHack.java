@@ -10,10 +10,7 @@ package net.wurstclient.hacks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -25,7 +22,7 @@ import net.wurstclient.hack.Hack;
 import net.wurstclient.settings.CheckboxSetting;
 import net.wurstclient.settings.SliderSetting;
 import net.wurstclient.settings.SliderSetting.ValueDisplay;
-import net.wurstclient.util.InventoryUtils;
+import net.wurstclient.util.ShadowArmorUtils;
 
 @SearchTags({"auto elytra", "elytra swap", "chestplate swap", "elytra jump"})
 public final class AutoElytraHack extends Hack implements UpdateListener
@@ -34,6 +31,16 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 		"Minimum height above ground required to swap to Elytra and glide when pressing Jump.",
 		3.0, 1.0, 15.0, 0.5, ValueDisplay.DECIMAL.withSuffix("m"));
 
+	private final CheckboxSetting allowGroundElytra = new CheckboxSetting(
+		"Allow Ground Elytra",
+		"Lets you wear an Elytra on the ground to jump and fly. Only swaps back to Chestplate after gliding or landing from a fall.",
+		true);
+
+	private final SliderSetting landFallThreshold = new SliderSetting(
+		"Land Fall Height",
+		"Fall height required to auto-swap Elytra to Chestplate on landing if you did not glide (keeps normal ground jumps safe).",
+		2.5, 1.5, 10.0, 0.5, ValueDisplay.DECIMAL.withSuffix("m"));
+
 	private final SliderSetting glideDelayTicks = new SliderSetting(
 		"Glide Delay",
 		"Ticks to wait after equipping Elytra before sending the glide packet.",
@@ -41,8 +48,8 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 
 	private final SliderSetting groundSwapDelayMs = new SliderSetting(
 		"Ground Swap Delay",
-		"Delay after touching the ground before swapping back to a Chestplate.",
-		0, 0, 500, 10, ValueDisplay.INTEGER.withSuffix("ms"));
+		"Delay after landing before swapping back to a Chestplate.", 0, 0, 500,
+		10, ValueDisplay.INTEGER.withSuffix("ms"));
 
 	private final SliderSetting swapCooldownMs = new SliderSetting(
 		"Swap Cooldown", "Minimum time between consecutive armor swaps.", 150,
@@ -64,7 +71,7 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 
 	private final CheckboxSetting swapInWater = new CheckboxSetting(
 		"Swap in Water",
-		"Swaps back to Chestplate when touching water as well as ground.",
+		"Swaps back to Chestplate when landing in water as well as ground.",
 		true);
 
 	private final CheckboxSetting autoFirework = new CheckboxSetting(
@@ -86,8 +93,8 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 	private int glideWaitTicks;
 	private boolean pendingFirework;
 	private int fireworkWaitTicks;
-	private int lastChestplateSlot = -1;
-	private long lastSwapTimeMs;
+	private boolean shouldSwapOnLand;
+	private double peakAirFallDistance;
 	private long groundedSinceMs = -1L;
 	private long activeGroundDelayMs;
 	private final BlockPos.MutableBlockPos scratchPos =
@@ -99,6 +106,8 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 		setCategory(Category.MOVEMENT);
 
 		addSetting(minHeight);
+		addSetting(allowGroundElytra);
+		addSetting(landFallThreshold);
 		addSetting(glideDelayTicks);
 		addSetting(groundSwapDelayMs);
 		addSetting(swapCooldownMs);
@@ -117,6 +126,8 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 		wasJumpDown = MC.options.keyJump.isDown();
 		pendingGlide = false;
 		pendingFirework = false;
+		shouldSwapOnLand = false;
+		peakAirFallDistance = 0.0;
 		groundedSinceMs = -1L;
 		EVENTS.add(UpdateListener.class, this);
 	}
@@ -127,6 +138,8 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 		EVENTS.remove(UpdateListener.class, this);
 		pendingGlide = false;
 		pendingFirework = false;
+		shouldSwapOnLand = false;
+		peakAirFallDistance = 0.0;
 		groundedSinceMs = -1L;
 	}
 
@@ -145,10 +158,11 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 		{
 			pendingGlide = false;
 			pendingFirework = false;
+			shouldSwapOnLand = false;
+			peakAirFallDistance = 0.0;
 			return;
 		}
 
-		// Handle delayed firework boost after glide starts
 		if(pendingFirework)
 		{
 			if(!MC.player.isFallFlying())
@@ -161,7 +175,6 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 			}
 		}
 
-		// Handle delayed glide packet after equipping Elytra
 		if(pendingGlide)
 		{
 			if(MC.player.onGround() || MC.player.isInWater())
@@ -173,11 +186,12 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 				if(MC.player.canGlide() && !MC.player.isFallFlying())
 				{
 					sendStartGlide();
+					shouldSwapOnLand = true;
 					if(autoFirework.isChecked())
 					{
 						pendingFirework = true;
-						fireworkWaitTicks = Math.max(1,
-							AntiBanHack.getMinSwapTicks());
+						fireworkWaitTicks =
+							Math.max(1, AntiBanHack.getMinSwapTicks());
 					}
 				}
 			}
@@ -189,15 +203,28 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 			return;
 
 		long now = System.currentTimeMillis();
-		ItemStack chestStack = MC.player.getItemBySlot(EquipmentSlot.CHEST);
-		boolean wearingElytra = chestStack.is(Items.ELYTRA);
-
-		// 1. Landed / in water while wearing Elytra -> swap back to Chestplate
+		boolean wearingElytra = ShadowArmorUtils.isWearingElytra();
 		boolean onSurface = MC.player.onGround()
 			|| (swapInWater.isChecked() && MC.player.isInWater());
+
+		if(!onSurface && wearingElytra)
+		{
+			if(MC.player.isFallFlying())
+				shouldSwapOnLand = true;
+
+			if(MC.player.fallDistance > peakAirFallDistance)
+				peakAirFallDistance = MC.player.fallDistance;
+
+			if(peakAirFallDistance >= landFallThreshold.getValue())
+				shouldSwapOnLand = true;
+		}
+
 		if(onSurface)
 		{
-			if(wearingElytra)
+			boolean swapAllowed =
+				!allowGroundElytra.isChecked() || shouldSwapOnLand;
+
+			if(wearingElytra && swapAllowed)
 			{
 				if(groundedSinceMs < 0L)
 				{
@@ -209,15 +236,21 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 				if(now - groundedSinceMs >= activeGroundDelayMs
 					&& canSwapNow(now))
 				{
-					int chestSlot = findBestChestplateSlot();
+					int chestSlot = ShadowArmorUtils
+						.findBestChestplateSlot(hotbarOnly.isChecked());
 					if(chestSlot != -1)
 					{
-						swapWithChestSlot(chestSlot, now);
+						ShadowArmorUtils.swapWithChestSlot(chestSlot);
+						shouldSwapOnLand = false;
+						peakAirFallDistance = 0.0;
 						groundedSinceMs = -1L;
 					}
 				}
 			}else
 			{
+				if(!wearingElytra)
+					shouldSwapOnLand = false;
+				peakAirFallDistance = 0.0;
 				groundedSinceMs = -1L;
 			}
 			return;
@@ -225,7 +258,6 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 
 		groundedSinceMs = -1L;
 
-		// 2. Airborne + Jump triggered + above Min Height -> equip Elytra & glide
 		if(!jumpTriggered || MC.player.isFallFlying() || MC.player.isInWater())
 			return;
 
@@ -239,6 +271,7 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 		if(wearingElytra && MC.player.canGlide())
 		{
 			sendStartGlide();
+			shouldSwapOnLand = true;
 			if(autoFirework.isChecked())
 			{
 				pendingFirework = true;
@@ -250,11 +283,13 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 		if(!canSwapNow(now))
 			return;
 
-		int elytraSlot = findElytraSlot();
+		int elytraSlot = ShadowArmorUtils.findElytraSlot(hotbarOnly.isChecked(),
+			skipBrokenElytra.isChecked());
 		if(elytraSlot == -1)
 			return;
 
-		swapWithChestSlot(elytraSlot, now);
+		ShadowArmorUtils.swapWithChestSlot(elytraSlot);
+		shouldSwapOnLand = true;
 		int delay = Math.max(glideDelayTicks.getValueI(),
 			AntiBanHack.getMinSwapTicks());
 		if(delay <= 0 && MC.player.canGlide())
@@ -276,7 +311,7 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 	{
 		long minCooldown =
 			swapCooldownMs.getValueI() + AntiBanHack.getJitterMs();
-		return now - lastSwapTimeMs >= minCooldown;
+		return now - ShadowArmorUtils.getLastSwapTimeMs() >= minCooldown;
 	}
 
 	private void sendStartGlide()
@@ -285,119 +320,6 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 			new ServerboundPlayerCommandPacket(MC.player,
 				ServerboundPlayerCommandPacket.Action.START_FALL_FLYING);
 		MC.player.connection.send(packet);
-	}
-
-	private void swapWithChestSlot(int invSlot, long now)
-	{
-		Inventory inv = MC.player.getInventory();
-		int chestNetSlot = 8 - EquipmentSlot.CHEST.getIndex();
-		int targetNetSlot = InventoryUtils.toNetworkSlot(invSlot);
-		ItemStack currentChest = MC.player.getItemBySlot(EquipmentSlot.CHEST);
-
-		if(currentChest.isEmpty())
-		{
-			IMC.getGameMode().windowClick_QUICK_MOVE(targetNetSlot);
-		}else
-		{
-			int freeSlot = inv.getFreeSlot();
-			if(freeSlot != -1)
-			{
-				if(!currentChest.is(Items.ELYTRA))
-					lastChestplateSlot = freeSlot;
-
-				IMC.getGameMode().windowClick_QUICK_MOVE(chestNetSlot);
-				IMC.getGameMode().windowClick_QUICK_MOVE(targetNetSlot);
-			}else
-			{
-				if(!currentChest.is(Items.ELYTRA))
-					lastChestplateSlot = invSlot;
-
-				IMC.getGameMode().windowClick_PICKUP(targetNetSlot);
-				IMC.getGameMode().windowClick_PICKUP(chestNetSlot);
-				IMC.getGameMode().windowClick_PICKUP(targetNetSlot);
-			}
-		}
-
-		lastSwapTimeMs = now;
-	}
-
-	private int findElytraSlot()
-	{
-		Inventory inv = MC.player.getInventory();
-		int maxSlot = hotbarOnly.isChecked() ? 8 : 35;
-
-		for(int i = 0; i <= maxSlot; i++)
-		{
-			ItemStack stack = inv.getItem(i);
-			if(!stack.is(Items.ELYTRA))
-				continue;
-
-			if(skipBrokenElytra.isChecked() && stack.isDamageableItem()
-				&& stack.getDamageValue() >= stack.getMaxDamage() - 1)
-				continue;
-
-			return i;
-		}
-		return -1;
-	}
-
-	private int findBestChestplateSlot()
-	{
-		Inventory inv = MC.player.getInventory();
-		int maxSlot = hotbarOnly.isChecked() ? 8 : 35;
-
-		if(lastChestplateSlot >= 0 && lastChestplateSlot <= maxSlot)
-		{
-			ItemStack cached = inv.getItem(lastChestplateSlot);
-			if(isChestplate(cached))
-				return lastChestplateSlot;
-		}
-
-		int bestSlot = -1;
-		int bestScore = -1;
-		for(int i = 0; i <= maxSlot; i++)
-		{
-			ItemStack stack = inv.getItem(i);
-			if(!isChestplate(stack))
-				continue;
-
-			int score = scoreChestplate(stack);
-			if(score > bestScore)
-			{
-				bestScore = score;
-				bestSlot = i;
-			}
-		}
-		return bestSlot;
-	}
-
-	private boolean isChestplate(ItemStack stack)
-	{
-		return !stack.isEmpty() && !stack.is(Items.ELYTRA)
-			&& MC.player.isEquippableInSlot(stack, EquipmentSlot.CHEST);
-	}
-
-	private int scoreChestplate(ItemStack stack)
-	{
-		Item item = stack.getItem();
-		int score = 20;
-		if(item == Items.NETHERITE_CHESTPLATE)
-			score = 80;
-		else if(item == Items.DIAMOND_CHESTPLATE)
-			score = 70;
-		else if(item == Items.IRON_CHESTPLATE)
-			score = 60;
-		else if(item == Items.CHAINMAIL_CHESTPLATE)
-			score = 50;
-		else if(item == Items.GOLDEN_CHESTPLATE)
-			score = 40;
-		else if(item == Items.LEATHER_CHESTPLATE)
-			score = 30;
-
-		if(stack.isEnchanted())
-			score += 5;
-
-		return score;
 	}
 
 	private void fireHotbarRocket()

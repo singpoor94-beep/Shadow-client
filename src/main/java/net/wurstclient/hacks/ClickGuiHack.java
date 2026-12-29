@@ -59,6 +59,8 @@ public final class ClickGuiHack extends Hack
 		addSetting(maxSettingsHeight);
 		addSetting(cleanUi);
 		addSetting(shadowTheme);
+		addSetting(uiFont);
+		addSetting(logoFont);
 	}
 	
 	@Override
@@ -108,5 +110,18 @@ public final class ClickGuiHack extends Hack
 	public boolean isCleanUi()
 	{
 		return cleanUi.isChecked();
+	}
+
+	private final net.wurstclient.settings.EnumSetting<net.wurstclient.util.ShadowFonts.UiFont> uiFont = new net.wurstclient.settings.EnumSetting<>("UI Font", "Custom TrueType font used by Shadow Client HUD and watermark subtitle.", net.wurstclient.util.ShadowFonts.UiFont.values(), net.wurstclient.util.ShadowFonts.UiFont.SHADOW_CLEAN);
+	private final net.wurstclient.settings.EnumSetting<net.wurstclient.util.ShadowFonts.LogoFont> logoFont = new net.wurstclient.settings.EnumSetting<>("Logo Font", "Evil TrueType font rendered over the black smoke animation.", net.wurstclient.util.ShadowFonts.LogoFont.values(), net.wurstclient.util.ShadowFonts.LogoFont.EVIL_METAL);
+
+	public net.wurstclient.util.ShadowFonts.UiFont getUiFont()
+	{
+		return uiFont.getSelected();
+	}
+
+	public net.wurstclient.util.ShadowFonts.LogoFont getLogoFont()
+	{
+		return logoFont.getSelected();
 	}
 }
