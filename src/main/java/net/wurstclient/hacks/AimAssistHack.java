@@ -180,7 +180,7 @@ public final class AimAssistHack extends Hack
 		}
 
 		// don't aim when a container/inventory screen is open
-		if(MC.gui.screen() instanceof AbstractContainerScreen)
+		if(AntiBanHack.shouldPauseInMenus() ? MC.gui.screen() != null : MC.gui.screen() instanceof AbstractContainerScreen)
 			return;
 
 		if(!aimWhileBlocking.isChecked() && MC.player.isUsingItem())
@@ -205,7 +205,7 @@ public final class AimAssistHack extends Hack
 
 	private void chooseTarget()
 	{
-		double rangeSq = range.getValueSq();
+		double safeRange = AntiBanHack.getSafeReach(range.getValue()); double rangeSq = safeRange * safeRange;
 
 		if(hitboxAim.isChecked())
 		{
@@ -217,7 +217,7 @@ public final class AimAssistHack extends Hack
 
 			Vec3 eye = MC.player.getEyePosition();
 			Vec3 look = MC.player.getLookAngle();
-			double reach = range.getValue() + 1.5;
+			double reach = AntiBanHack.getSafeReach(range.getValue()) + 1.5;
 			Vec3 rayEnd = eye.add(look.scale(reach));
 			double expand = hitboxMargin.getValue();
 
@@ -280,7 +280,7 @@ public final class AimAssistHack extends Hack
 
 		Vec3 eye = MC.player.getEyePosition();
 		Vec3 look = MC.player.getLookAngle();
-		double reach = range.getValue() + 1.5;
+		double reach = AntiBanHack.getSafeReach(range.getValue()) + 1.5;
 		AABB box = hitboxMargin.getValue() > 0
 			? e.getBoundingBox().inflate(hitboxMargin.getValue())
 			: e.getBoundingBox();
@@ -305,7 +305,7 @@ public final class AimAssistHack extends Hack
 
 		if(!hitboxAim.isChecked())
 		{
-			mouseAim.tick(aimAt.getAimPoint(target), rotationSpeed.getValueI());
+			mouseAim.tick(aimAt.getAimPoint(target), (int)AntiBanHack.getSafeAimSpeed(rotationSpeed.getValue()));
 			return;
 		}
 
@@ -316,7 +316,7 @@ public final class AimAssistHack extends Hack
 
 		Vec3 eye = MC.player.getEyePosition();
 		Vec3 look = MC.player.getLookAngle();
-		double reach = range.getValue() + 1.5;
+		double reach = AntiBanHack.getSafeReach(range.getValue()) + 1.5;
 		Vec3 rayEnd = eye.add(look.scale(reach));
 
 		AABB box = hitboxMargin.getValue() > 0
@@ -340,7 +340,7 @@ public final class AimAssistHack extends Hack
 			}
 
 			Vec3 trackPoint = hit.get().add(targetMove.scale(pred));
-			mouseAim.tick(trackPoint, rotationSpeed.getValueI());
+			mouseAim.tick(trackPoint, (int)AntiBanHack.getSafeAimSpeed(rotationSpeed.getValue()));
 			return;
 		}
 
@@ -349,7 +349,7 @@ public final class AimAssistHack extends Hack
 		if(pred > 0.0)
 			closest = closest.add(targetMove.scale(pred * 0.5));
 
-		mouseAim.tick(closest, rotationSpeed.getValueI());
+		mouseAim.tick(closest, (int)AntiBanHack.getSafeAimSpeed(rotationSpeed.getValue()));
 	}
 
 	@Override
