@@ -139,14 +139,14 @@ public final class HackListHUD implements UpdateListener
 		else
 		{
 			int screenWidth = extractor.guiWidth();
-			int stringWidth = tr.width(s);
+			int stringWidth = net.wurstclient.util.ShadowFonts.width(tr, s);
 			
 			posX = screenWidth - stringWidth - 2;
 		}
 		
-		extractor.text(tr, s, posX + 1, posY + 1, CommonColors.BLACK, false);
+		extractor.text(tr, net.wurstclient.util.ShadowFonts.ui(s), posX + 1, posY + 1, CommonColors.BLACK, false);
 		extractor.guiRenderState.up();
-		extractor.text(tr, s, posX, posY, textColor | CommonColors.BLACK,
+		extractor.text(tr, net.wurstclient.util.ShadowFonts.ui(s), posX, posY, textColor | CommonColors.BLACK,
 			false);
 		
 		posY += 9;
@@ -167,16 +167,16 @@ public final class HackListHUD implements UpdateListener
 		else
 		{
 			int screenWidth = extractor.guiWidth();
-			int stringWidth = tr.width(s);
+			int stringWidth = net.wurstclient.util.ShadowFonts.width(tr, s);
 			
 			posX = screenWidth - stringWidth - 2 + 5 * offset;
 		}
 		
 		int alpha = (int)(255 * (1 - offset / 4)) << 24;
-		extractor.text(tr, s, (int)posX + 1, posY + 1, 0x04000000 | alpha,
+		extractor.text(tr, net.wurstclient.util.ShadowFonts.ui(s), (int)posX + 1, posY + 1, 0x04000000 | alpha,
 			false);
 		extractor.guiRenderState.up();
-		extractor.text(tr, s, (int)posX, posY, textColor | alpha, false);
+		extractor.text(tr, net.wurstclient.util.ShadowFonts.ui(s), (int)posX, posY, textColor | alpha, false);
 		
 		posY += 9;
 	}

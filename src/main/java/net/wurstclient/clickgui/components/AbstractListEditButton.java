@@ -23,7 +23,7 @@ public abstract class AbstractListEditButton extends Component
 	private static final Font TR = MC.font;
 	
 	private final String buttonText = "Edit...";
-	private final int buttonWidth = TR.width(buttonText);
+	private final int buttonWidth = net.wurstclient.util.ShadowFonts.width(TR, buttonText);
 	
 	protected abstract void openScreen();
 	
@@ -72,8 +72,8 @@ public abstract class AbstractListEditButton extends Component
 		// text
 		int txtColor = GUI.getTxtColor();
 		extractor.guiRenderState.up();
-		extractor.text(TR, getText(), x1, y1 + 2, txtColor, false);
-		extractor.text(TR, buttonText, x3 + 2, y1 + 2, txtColor, false);
+		extractor.text(TR, net.wurstclient.util.ShadowFonts.ui(getText()), x1, y1 + 2, txtColor, false);
+		extractor.text(TR, net.wurstclient.util.ShadowFonts.ui(buttonText), x3 + 2, y1 + 2, txtColor, false);
 	}
 	
 	private int getFillColor(boolean hovering)

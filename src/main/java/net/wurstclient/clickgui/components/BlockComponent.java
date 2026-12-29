@@ -86,7 +86,7 @@ public final class BlockComponent extends Component
 		
 		// text
 		String name = setting.getName() + ":";
-		extractor.text(TR, name, x1, y1 + 2, GUI.getTxtColor(), false);
+		extractor.text(TR, net.wurstclient.util.ShadowFonts.ui(name), x1, y1 + 2, GUI.getTxtColor(), false);
 		
 		// block
 		ItemStack stack = new ItemStack(setting.getBlock());

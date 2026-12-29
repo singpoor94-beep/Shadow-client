@@ -48,7 +48,7 @@ public final class PlantTypeComponent extends Component
 			return;
 		
 		boolean hHarvest =
-			mouseX < getX() + ICON_SIZE + BOX_SIZE + TR.width(HARVEST) + 4;
+			mouseX < getX() + ICON_SIZE + BOX_SIZE + net.wurstclient.util.ShadowFonts.width(TR, HARVEST) + 4;
 		
 		switch(mouseButton)
 		{
@@ -72,7 +72,7 @@ public final class PlantTypeComponent extends Component
 	public void render(GuiGraphicsExtractor extractor, int mouseX, int mouseY,
 		float partialTicks)
 	{
-		int harvestWidth = TR.width(HARVEST);
+		int harvestWidth = net.wurstclient.util.ShadowFonts.width(TR, HARVEST);
 		
 		int x1 = getX();
 		int x2 = x1 + getWidth();
@@ -125,9 +125,9 @@ public final class PlantTypeComponent extends Component
 		
 		// text
 		String name = setting.getName();
-		extractor.text(TR, name, x3 + 2, y1 + 3, GUI.getTxtColor(), false);
-		extractor.text(TR, HARVEST, x4 + 2, y3 + 2, GUI.getTxtColor(), false);
-		extractor.text(TR, REPLANT, x6 + 2, y3 + 2, GUI.getTxtColor(), false);
+		extractor.text(TR, net.wurstclient.util.ShadowFonts.ui(name), x3 + 2, y1 + 3, GUI.getTxtColor(), false);
+		extractor.text(TR, net.wurstclient.util.ShadowFonts.ui(HARVEST), x4 + 2, y3 + 2, GUI.getTxtColor(), false);
+		extractor.text(TR, net.wurstclient.util.ShadowFonts.ui(REPLANT), x6 + 2, y3 + 2, GUI.getTxtColor(), false);
 	}
 	
 	private int getFillColor(boolean hovering)
@@ -141,7 +141,7 @@ public final class PlantTypeComponent extends Component
 	{
 		int nameWidth = TR.width(setting.getName());
 		int boxesWidth =
-			2 * BOX_SIZE + TR.width(HARVEST) + TR.width(REPLANT) + 6;
+			2 * BOX_SIZE + net.wurstclient.util.ShadowFonts.width(TR, HARVEST) + net.wurstclient.util.ShadowFonts.width(TR, REPLANT) + 6;
 		return ICON_SIZE + Math.max(nameWidth, boxesWidth);
 	}
 	

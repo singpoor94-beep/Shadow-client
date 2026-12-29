@@ -91,14 +91,14 @@ public final class TextFieldEditButton extends Component
 		// text
 		int txtColor = GUI.getTxtColor();
 		extractor.guiRenderState.up();
-		extractor.text(TR, setting.getName(), x1, y1 + 2, txtColor, false);
+		extractor.text(TR, net.wurstclient.util.ShadowFonts.ui(setting.getName()), x1, y1 + 2, txtColor, false);
 		String value = setting.getValue();
 		int maxWidth = getWidth() - TR.width("...") - 2;
 		int maxLength =
 			TR.getSplitter().plainIndexAtWidth(value, maxWidth, Style.EMPTY);
 		if(maxLength < value.length())
 			value = value.substring(0, maxLength) + "...";
-		extractor.text(TR, value, x1 + 2, y3 + 2, txtColor, false);
+		extractor.text(TR, net.wurstclient.util.ShadowFonts.ui(value), x1 + 2, y3 + 2, txtColor, false);
 	}
 	
 	@Override

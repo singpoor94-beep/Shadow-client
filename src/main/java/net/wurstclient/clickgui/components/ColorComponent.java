@@ -87,11 +87,11 @@ public final class ColorComponent extends Component
 		// text
 		String name = setting.getName();
 		String value = ColorUtils.toHex(setting.getColor());
-		int valueWidth = TR.width(value);
+		int valueWidth = net.wurstclient.util.ShadowFonts.width(TR, value);
 		int txtColor = GUI.getTxtColor();
 		extractor.guiRenderState.up();
-		extractor.text(TR, name, x1, y1 + 2, txtColor, false);
-		extractor.text(TR, value, x2 - valueWidth, y1 + 2, txtColor, false);
+		extractor.text(TR, net.wurstclient.util.ShadowFonts.ui(name), x1, y1 + 2, txtColor, false);
+		extractor.text(TR, net.wurstclient.util.ShadowFonts.ui(value), x2 - valueWidth, y1 + 2, txtColor, false);
 	}
 	
 	private String getColorTooltip()

@@ -85,7 +85,7 @@ public final class CheckboxComponent extends Component
 		
 		// text
 		String name = setting.getName();
-		extractor.text(TR, name, x3 + 2, y1 + 2, GUI.getTxtColor(), false);
+		extractor.text(TR, net.wurstclient.util.ShadowFonts.ui(name), x3 + 2, y1 + 2, GUI.getTxtColor(), false);
 	}
 	
 	private int getFillColor(boolean hovering)

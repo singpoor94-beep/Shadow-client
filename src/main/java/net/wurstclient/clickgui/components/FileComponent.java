@@ -78,8 +78,8 @@ public final class FileComponent extends Component
 		String labelText = setting.getName() + ":";
 		String buttonText = setting.getSelectedFileName();
 		extractor.guiRenderState.up();
-		extractor.text(TR, labelText, x1, y1 + 2, txtColor, false);
-		extractor.text(TR, buttonText, x3 + 2, y1 + 2, txtColor, false);
+		extractor.text(TR, net.wurstclient.util.ShadowFonts.ui(labelText), x1, y1 + 2, txtColor, false);
+		extractor.text(TR, net.wurstclient.util.ShadowFonts.ui(buttonText), x3 + 2, y1 + 2, txtColor, false);
 	}
 	
 	private int getFillColor(boolean hovering)

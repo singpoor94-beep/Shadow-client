@@ -597,7 +597,7 @@ public final class ClickGui
 		// text
 		extractor.guiRenderState.up();
 		for(int i = 0; i < lines.length; i++)
-			extractor.text(tr, lines[i], xt1 + 2, yt1 + 2 + i * tr.lineHeight,
+			extractor.text(tr, net.wurstclient.util.ShadowFonts.ui(lines[i]), xt1 + 2, yt1 + 2 + i * tr.lineHeight,
 				txtColor, false);
 	}
 	
@@ -804,7 +804,7 @@ public final class ClickGui
 			net.minecraft.network.chat.Component.literal(window.getTitle()),
 			x3 - x1).getString();
 		extractor.guiRenderState.up();
-		extractor.text(tr, title, x1 + 2, y1 + 3, txtColor, false);
+		extractor.text(tr, net.wurstclient.util.ShadowFonts.ui(title), x1 + 2, y1 + 3, txtColor, false);
 	}
 	
 	private void renderTitleBarButton(GuiGraphicsExtractor extractor, int x1,

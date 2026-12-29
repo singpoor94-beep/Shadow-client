@@ -36,7 +36,7 @@ public final class ComboBoxComponent<T extends Enum<T>> extends Component
 	{
 		this.setting = setting;
 		popupWidth = Arrays.stream(setting.getValues()).map(T::toString)
-			.mapToInt(s -> TR.width(s)).max().getAsInt();
+			.mapToInt(s -> net.wurstclient.util.ShadowFonts.width(TR, s)).max().getAsInt();
 		
 		setWidth(getDefaultWidth());
 		setHeight(getDefaultHeight());
@@ -127,8 +127,8 @@ public final class ComboBoxComponent<T extends Enum<T>> extends Component
 		String name = setting.getName();
 		String value = "" + setting.getSelected();
 		int txtColor = GUI.getTxtColor();
-		extractor.text(TR, name, x1, y1 + 2, txtColor, false);
-		extractor.text(TR, value, x4 + 2, y1 + 2, txtColor, false);
+		extractor.text(TR, net.wurstclient.util.ShadowFonts.ui(name), x1, y1 + 2, txtColor, false);
+		extractor.text(TR, net.wurstclient.util.ShadowFonts.ui(value), x4 + 2, y1 + 2, txtColor, false);
 	}
 	
 	private int getFillColor(boolean hovering)

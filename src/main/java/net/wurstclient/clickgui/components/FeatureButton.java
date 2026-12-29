@@ -121,9 +121,9 @@ public final class FeatureButton extends Component
 		
 		// text
 		String name = feature.getName();
-		int tx = x1 + (x3 - x1 - TR.width(name)) / 2;
+		int tx = x1 + (x3 - x1 - net.wurstclient.util.ShadowFonts.width(TR, name)) / 2;
 		int ty = y1 + 2;
-		extractor.text(TR, name, tx, ty, GUI.getTxtColor(), false);
+		extractor.text(TR, net.wurstclient.util.ShadowFonts.ui(name), tx, ty, GUI.getTxtColor(), false);
 	}
 	
 	private int getButtonColor(boolean enabled, boolean hovering)

@@ -91,7 +91,7 @@ public final class ComboBoxPopup<T extends Enum<T>> extends Popup
 				GUI.getBgColor(), GUI.getOpacity() * (hValue ? 1.5F : 1)));
 			
 			extractor.guiRenderState.up();
-			extractor.text(TR, value.toString(), x1 + 2, yi1 + 2,
+			extractor.text(TR, net.wurstclient.util.ShadowFonts.ui(value.toString()), x1 + 2, yi1 + 2,
 				GUI.getTxtColor(), false);
 		}
 	}

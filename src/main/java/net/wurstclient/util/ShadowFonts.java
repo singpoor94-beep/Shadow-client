@@ -7,6 +7,7 @@
  */
 package net.wurstclient.util;
 
+import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.Style;
@@ -73,17 +74,40 @@ public final class ShadowFonts
 		if(text == null)
 			return Component.empty();
 
+		return applyUiStyle(Component.literal(text));
+	}
+
+	public static Component ui(Component text)
+	{
+		if(text == null)
+			return Component.empty();
+
+		return applyUiStyle(text);
+	}
+
+	private static Component applyUiStyle(Component text)
+	{
 		UiFont selected = WurstClient.INSTANCE.getHax() == null
 			? UiFont.SHADOW_CLEAN
 			: WurstClient.INSTANCE.getHax().clickGuiHack.getUiFont();
 
 		return switch(selected)
 		{
-			case SHADOW_CLEAN -> Component.literal(text).withStyle(STYLE_CLEAN);
-			case EVIL_METAL -> Component.literal(text).withStyle(STYLE_EVIL);
-			case DARK_GOTHIC -> Component.literal(text).withStyle(STYLE_GOTHIC);
-			case VANILLA -> Component.literal(text);
+			case SHADOW_CLEAN -> text.copy().withStyle(STYLE_CLEAN);
+			case EVIL_METAL -> text.copy().withStyle(STYLE_EVIL);
+			case DARK_GOTHIC -> text.copy().withStyle(STYLE_GOTHIC);
+			case VANILLA -> text;
 		};
+	}
+
+	public static int width(Font font, String text)
+	{
+		return font.width(ui(text));
+	}
+
+	public static int width(Font font, Component text)
+	{
+		return font.width(ui(text));
 	}
 
 	public static Component logo(String text)
