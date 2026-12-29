@@ -48,7 +48,7 @@ public enum WurstClient
 	public static Minecraft MC;
 	public static IMinecraft IMC;
 	
-	public static final String VERSION = "7.58";
+	public static final String VERSION = "1.0.0";
 	public static final String MC_VERSION = "26.2";
 	
 	private PlausibleAnalytics plausible;
@@ -75,7 +75,7 @@ public enum WurstClient
 	
 	public void initialize()
 	{
-		System.out.println("Starting Wurst Client...");
+		System.out.println("Starting Shadow Client...");
 		
 		MC = Minecraft.getInstance();
 		IMC = (IMinecraft)MC;
@@ -83,7 +83,7 @@ public enum WurstClient
 		
 		Path analyticsFile = wurstFolder.resolve("analytics.json");
 		plausible = new PlausibleAnalytics(analyticsFile);
-		plausible.pageview("/");
+		// disabled for Shadow Client
 		
 		eventManager = new EventManager(this);
 		
@@ -129,7 +129,7 @@ public enum WurstClient
 		rotationFaker = new RotationFaker();
 		
 		updater = new WurstUpdater();
-		eventManager.add(UpdateListener.class, updater);
+		// disabled for Shadow Client
 		
 		Path altsFile = wurstFolder.resolve("alts.encrypted_json");
 		Path encFolder = Encryption.chooseEncryptionFolder();
