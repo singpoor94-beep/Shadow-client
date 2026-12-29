@@ -9,7 +9,9 @@ package net.wurstclient.hud;
 
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.wurstclient.WurstClient;
 import net.wurstclient.hacks.ShadowOptimizerHack;
 import net.wurstclient.other_features.WurstLogoOtf;
@@ -18,6 +20,8 @@ import net.wurstclient.util.ShadowFonts;
 public final class WurstLogo
 {
 	private static final WurstClient WURST = WurstClient.INSTANCE;
+	private static final Identifier SHADOW_LOGO_TEXTURE =
+		Identifier.fromNamespaceAndPath("wurst", "shadow_logo.png");
 
 	private static final int PARTICLE_COUNT = 96;
 	private static final SmokeParticle[] PARTICLES = new SmokeParticle[PARTICLE_COUNT];
@@ -133,6 +137,10 @@ public final class WurstLogo
 
 		int baseX = 10;
 		int baseY = 10;
+		int iconSize = 34;
+		boolean showIcon = WURST.getHax() != null
+			&& WURST.getHax().clickGuiHack.isShowLogoIcon();
+		int textX = showIcon ? baseX + iconSize + 6 : baseX;
 
 		int activeCount =
 			ShadowOptimizerHack.getEffectiveSmokeCount(PARTICLE_COUNT, smoothFps);
@@ -143,17 +151,22 @@ public final class WurstLogo
 
 		extractor.guiRenderState.up();
 
+		if(showIcon)
+			extractor.blit(RenderPipelines.GUI_TEXTURED, SHADOW_LOGO_TEXTURE,
+				baseX, baseY - 2, 0.0F, 0.0F, iconSize, iconSize, iconSize,
+				iconSize);
+
 		Font font = WurstClient.MC.font;
 		if(ShadowFonts.isVectorLogo())
 		{
-			renderGothicTitle(extractor, baseX, baseY, fastMode);
+			renderGothicTitle(extractor, textX, baseY, fastMode);
 			Component sub = ShadowFonts.ui("C L I E N T  v" + WurstClient.VERSION);
-			extractor.text(font, sub, baseX + 2, baseY + 25, 0xFFB8B8C4, true);
+			extractor.text(font, sub, textX + 2, baseY + 25, 0xFFB8B8C4, true);
 		}else
 		{
-			renderTtfTitle(extractor, font, baseX, baseY, fastMode);
+			renderTtfTitle(extractor, font, textX, baseY, fastMode);
 			Component sub = ShadowFonts.ui("CLIENT  v" + WurstClient.VERSION);
-			extractor.text(font, sub, baseX + 2, baseY + 24, 0xFFB8B8C4, true);
+			extractor.text(font, sub, textX + 2, baseY + 24, 0xFFB8B8C4, true);
 		}
 	}
 
@@ -281,8 +294,8 @@ public final class WurstLogo
 
 	private static void respawn(SmokeParticle p, boolean randomProgress)
 	{
-		p.x = nextFloat() * 144.0F - 4.0F;
-		p.y = 8.0F + nextFloat() * 20.0F;
+		p.x = nextFloat() * 180.0F - 6.0F;
+		p.y = 8.0F + nextFloat() * 22.0F;
 		p.vx = (nextFloat() - 0.5F) * 6.0F;
 		p.vy = 10.0F + nextFloat() * 16.0F;
 		p.startSize = 3.5F + nextFloat() * 3.5F;

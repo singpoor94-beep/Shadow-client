@@ -61,6 +61,7 @@ public final class ClickGuiHack extends Hack
 		addSetting(shadowTheme);
 		addSetting(uiFont);
 		addSetting(logoFont);
+		addSetting(showLogoIcon);
 	}
 	
 	@Override
@@ -123,5 +124,12 @@ public final class ClickGuiHack extends Hack
 	public net.wurstclient.util.ShadowFonts.LogoFont getLogoFont()
 	{
 		return logoFont.getSelected();
+	}
+
+	private final net.wurstclient.settings.CheckboxSetting showLogoIcon = new net.wurstclient.settings.CheckboxSetting("Show Logo Icon", "Renders the Shadow Client emblem next to the HUD watermark.", true);
+
+	public boolean isShowLogoIcon()
+	{
+		return showLogoIcon.isChecked();
 	}
 }
