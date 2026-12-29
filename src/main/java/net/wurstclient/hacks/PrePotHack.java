@@ -116,7 +116,7 @@ public final class PrePotHack extends Hack implements UpdateListener
 	@Override
 	protected void onEnable()
 	{
-		if(MC.player == null || MC.gameMode == null || MC.screen != null)
+		if(MC.player == null || MC.gameMode == null || MC.player.containerMenu != MC.player.inventoryMenu)
 		{
 			setEnabled(false);
 			return;
@@ -184,7 +184,7 @@ public final class PrePotHack extends Hack implements UpdateListener
 	private void restoreMacroSlotIfNeeded()
 	{
 		if(macroInvSlot >= 9 && macroInvSlot <= 35 && macroHotbarSlot >= 0
-			&& macroHotbarSlot <= 8 && MC.screen == null)
+			&& macroHotbarSlot <= 8 && MC.player.containerMenu == MC.player.inventoryMenu)
 		{
 			IMC.getGameMode().windowClick_SWAP(
 				InventoryUtils.toNetworkSlot(macroInvSlot), macroHotbarSlot);
@@ -197,7 +197,7 @@ public final class PrePotHack extends Hack implements UpdateListener
 	@Override
 	public void onUpdate()
 	{
-		if(MC.player == null || MC.gameMode == null || MC.screen != null)
+		if(MC.player == null || MC.gameMode == null || MC.player.containerMenu != MC.player.inventoryMenu)
 		{
 			setEnabled(false);
 			return;

@@ -108,7 +108,7 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 		}
 
 		// Never click armor slots while a container/inventory screen is open
-		if(MC.screen != null)
+		if(MC.player.containerMenu != MC.player.inventoryMenu)
 		{
 			pendingGlideTicks = -1;
 			return;

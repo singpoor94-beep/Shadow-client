@@ -11,7 +11,6 @@ import java.util.HashSet;
 import java.util.Set;
 
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
@@ -149,7 +148,7 @@ public final class PearlCatchHack extends Hack implements UpdateListener
 
 		ignoredPearlIds.clear();
 		for(Entity e : MC.level.entitiesForRendering())
-			if(e.getType() == EntityType.ENDER_PEARL)
+			if(isEnderPearl(e))
 				ignoredPearlIds.add(e.getId());
 
 		prevSlot = inv.getSelectedSlot();
@@ -298,7 +297,7 @@ public final class PearlCatchHack extends Hack implements UpdateListener
 		double bestDistSq = 256.0;
 		for(Entity e : MC.level.entitiesForRendering())
 		{
-			if(e.getType() != EntityType.ENDER_PEARL)
+			if(!isEnderPearl(e))
 				continue;
 			if(ignoredPearlIds.contains(e.getId()))
 				continue;
@@ -310,6 +309,12 @@ public final class PearlCatchHack extends Hack implements UpdateListener
 			}
 		}
 		return best;
+	}
+
+	private boolean isEnderPearl(Entity e)
+	{
+		String id = e.getType().getDescriptionId().toLowerCase();
+		return id.contains("ender_pearl") || id.contains("enderpearl");
 	}
 
 	private int findItem(Inventory inv, Item item)
