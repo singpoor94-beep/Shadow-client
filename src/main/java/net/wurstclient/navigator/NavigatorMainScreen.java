@@ -19,6 +19,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import java.util.Set;
 import net.wurstclient.Category;
 import net.wurstclient.Feature;
 import net.wurstclient.WurstClient;
@@ -44,24 +45,30 @@ public final class NavigatorMainScreen extends NavigatorScreen
 	private Feature expandingFeature;
 	private static int selectedTab = 0;
 	private int hoveredTab = -1;
-	private static final String[] TAB_NAMES = {"All", "Combat", "Movement",
-		"Render", "Utility", "World"};
+	private static final String[] TAB_NAMES = {"Shadow", "All", "Combat",
+		"Movement", "Render", "Utility", "World"};
+	private static final Set<String> SHADOW_FEATURES = Set.of(
+		"AimAssist", "AntiBan", "AutoElytra", "AutoMace", "AutoPearl",
+		"AutoWindCharge", "ClickGUI", "PearlCatch", "PrePot", "ShadowConfig",
+		"ShadowOptimizer", "SpearLunge");
 
 	private boolean matchesSelectedTab(Feature f)
 	{
 		if(selectedTab == 0)
+			return SHADOW_FEATURES.contains(f.getName());
+		if(selectedTab == 1)
 			return true;
 		Category c = f.getCategory();
 		if(c == null)
-			return selectedTab == 4;
+			return selectedTab == 5;
 		return switch(selectedTab)
 		{
-			case 1 -> c == Category.COMBAT;
-			case 2 -> c == Category.MOVEMENT;
-			case 3 -> c == Category.RENDER;
-			case 4 -> c == Category.OTHER || c == Category.ITEMS
+			case 2 -> c == Category.COMBAT;
+			case 3 -> c == Category.MOVEMENT;
+			case 4 -> c == Category.RENDER;
+			case 5 -> c == Category.OTHER || c == Category.ITEMS
 				|| c == Category.CHAT || c == Category.FUN;
-			case 5 -> c == Category.BLOCKS;
+			case 6 -> c == Category.BLOCKS;
 			default -> true;
 		};
 	}
@@ -71,6 +78,7 @@ public final class NavigatorMainScreen extends NavigatorScreen
 		Navigator navigator = WurstClient.INSTANCE.getNavigator();
 		if(searchText.isEmpty())
 			navigator.copyNavigatorList(navigatorDisplayList);
+		navigatorDisplayList.removeIf(f -> !matchesSelectedTab(f));
 		else
 			navigator.getSearchResults(navigatorDisplayList, searchText);
 
@@ -271,31 +279,39 @@ public final class NavigatorMainScreen extends NavigatorScreen
 		if(!clickTimerRunning)
 		{
 			hoveredTab = -1;
+			Font tabFont = WurstClient.MC.font;
 			int tabCount = TAB_NAMES.length;
-			int tabW = 50;
+			int[] widths = new int[tabCount];
 			int tabGap = 2;
-			int totalW = tabCount * tabW + (tabCount - 1) * tabGap;
-			int startX = middleX - totalW / 2;
+			int totalW = -tabGap;
+			for(int t = 0; t < tabCount; t++)
+			{
+				widths[t] = tabFont.width(TAB_NAMES[t]) + 8;
+				totalW += widths[t] + tabGap;
+			}
+			int tx = middleX - totalW / 2;
 			int tabY = 54;
 			int tabH = 16;
 
 			for(int t = 0; t < tabCount; t++)
 			{
-				int tx = startX + t * (tabW + tabGap);
-				boolean hov = mouseX >= tx && mouseX < tx + tabW
+				int tw = widths[t];
+				boolean hov = mouseX >= tx && mouseX < tx + tw
 					&& mouseY >= tabY && mouseY < tabY + tabH;
 				if(hov)
 					hoveredTab = t;
 
-				int bg = t == selectedTab ? 0xCC1E90FF
+				int activeBg = t == 0 ? 0xCC7B3FE4 : 0xCC1E90FF;
+				int bg = t == selectedTab ? activeBg
 					: (hov ? 0xAA3A3A48 : 0x8814141A);
-				extractor.fill(tx, tabY, tx + tabW, tabY + tabH, bg);
+				extractor.fill(tx, tabY, tx + tw, tabY + tabH, bg);
 
 				String label = TAB_NAMES[t];
-				int lw = WurstClient.MC.font.width(label);
-				extractor.text(WurstClient.MC.font, label,
-					tx + (tabW - lw) / 2, tabY + 4,
+				int lw = tabFont.width(label);
+				extractor.text(tabFont, label,
+					tx + (tw - lw) / 2, tabY + 4,
 					t == selectedTab ? 0xFFFFFFFF : txtColor, false);
+				tx += tw + tabGap;
 			}
 		}
 
