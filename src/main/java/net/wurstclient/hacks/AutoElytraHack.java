@@ -24,9 +24,14 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 		"Allows wearing Elytra normally on the ground. Holding Jump in mid-air activates gliding, and releasing Jump equips your Chestplate.",
 		true);
 
+	private final CheckboxSetting hotbarRightClickSwap = new CheckboxSetting(
+		"Hotbar Right-Click Swap",
+		"Uses vanilla right-click armor swap for hotbar slots (0-8) instead of inventory clicks so anti-cheat servers don't glitch or roll back the swap.",
+		true);
+
 	private final SliderSetting minHeight = new SliderSetting("Min Height",
 		"Minimum height above ground required to auto-equip Elytra from a Chestplate when holding Jump.",
-		1.5, 0.5, 10.0, 0.1, ValueDisplay.DECIMAL.withSuffix("m"));
+		0.9, 0.4, 10.0, 0.1, ValueDisplay.DECIMAL.withSuffix("m"));
 
 	private final SliderSetting glideDelayTicks = new SliderSetting(
 		"Glide Delay",
@@ -35,17 +40,18 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 
 	private final SliderSetting releaseDelayTicks = new SliderSetting(
 		"Release Swap Delay",
-		"Ticks to wait after releasing Jump before equipping Chestplate (0 = instant, 1-2 = stricter servers).",
-		0, 0, 5, 1, ValueDisplay.INTEGER.withSuffix("t"));
+		"Ticks to wait after releasing Jump before equipping Chestplate.", 1, 0,
+		5, 1, ValueDisplay.INTEGER.withSuffix("t"));
 
 	private final SliderSetting swapCooldownMs = new SliderSetting(
 		"Swap Cooldown",
-		"Minimum time between armor swaps to prevent server rollbacks.", 180,
-		0, 1000, 10, ValueDisplay.INTEGER.withSuffix("ms"));
+		"Minimum time between armor swaps to prevent server rollbacks.", 200, 0,
+		1000, 10, ValueDisplay.INTEGER.withSuffix("ms"));
 
 	private final CheckboxSetting hotbarOnly = new CheckboxSetting(
-		"Hotbar Only",
-		"Only searches hotbar slots (0-8) for Elytra and Chestplate.", false);
+		"Hotbar Only (Server Safe)",
+		"Only swaps Elytra/Chestplate from hotbar slots (0-8). Recommended on multiplayer servers to avoid inventory-click flags.",
+		true);
 
 	private final CheckboxSetting serverRetry = new CheckboxSetting(
 		"Server Anti-Glitch Retry",
@@ -57,6 +63,7 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 	private boolean wasJumpDown;
 	private boolean wasFallFlying;
 	private int pendingGlideTicks = -1;
+	private int pendingRestoreSlot = -1;
 	private int releaseWaitTicks;
 	private int glidePacketCooldown;
 	private int retryWaitTicks;
@@ -69,6 +76,7 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 		setCategory(Category.MOVEMENT);
 
 		addSetting(holdJumpGlide);
+		addSetting(hotbarRightClickSwap);
 		addSetting(minHeight);
 		addSetting(glideDelayTicks);
 		addSetting(releaseDelayTicks);
@@ -88,6 +96,7 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 	protected void onDisable()
 	{
 		EVENTS.remove(UpdateListener.class, this);
+		restoreHotbarSlotIfNeeded();
 		resetState();
 	}
 
@@ -98,10 +107,39 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 		wasJumpDown = false;
 		wasFallFlying = false;
 		pendingGlideTicks = -1;
+		pendingRestoreSlot = -1;
 		releaseWaitTicks = 0;
 		glidePacketCooldown = 0;
 		retryWaitTicks = 0;
 		retriesLeft = 0;
+	}
+
+	private void restoreHotbarSlotIfNeeded()
+	{
+		if(pendingRestoreSlot >= 0 && pendingRestoreSlot <= 8
+			&& MC.player != null)
+		{
+			MC.player.getInventory().setSelectedSlot(pendingRestoreSlot);
+		}
+		pendingRestoreSlot = -1;
+	}
+
+	private boolean performArmorSwap(int slot)
+	{
+		if(slot < 0 || slot > 35)
+			return false;
+
+		if(slot <= 8 && hotbarRightClickSwap.isChecked())
+		{
+			int prev = ShadowArmorUtils.swapWithChestHotbar(slot);
+			if(prev == -1)
+				return false;
+			if(prev != slot)
+				pendingRestoreSlot = prev;
+			return true;
+		}
+
+		return ShadowArmorUtils.swapWithChestSlot(slot);
 	}
 
 	@Override
@@ -112,6 +150,10 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 			resetState();
 			return;
 		}
+
+		// Restore previous hotbar slot 1 tick after a right-click armor swap
+		if(pendingRestoreSlot != -1)
+			restoreHotbarSlotIfNeeded();
 
 		// Never fight manual armor swaps while an inventory/container is open
 		if(MC.player.containerMenu != MC.player.inventoryMenu)
@@ -151,7 +193,6 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 	private void handleHoldJumpMode(boolean jumpDown, boolean wearingElytra,
 		boolean fallFlying, boolean blockedSurface, long now, long cooldown)
 	{
-		// If we already switched back to Chestplate, clear any pending retry state
 		if(!wearingElytra)
 		{
 			pendingChestplateSwap = false;
@@ -161,10 +202,9 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 				swapBackArmed = false;
 		}
 
-		// 1. Handle an active Chestplate swap-back (triggered ONLY after a hold-jump glide session)
+		// 1. Handle an active Chestplate swap-back after a hold-jump glide
 		if(pendingChestplateSwap)
 		{
-			// If the player presses Jump again in mid-air while still wearing Elytra, resume gliding
 			if(jumpDown && !blockedSurface && wearingElytra)
 			{
 				pendingChestplateSwap = false;
@@ -194,13 +234,13 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 					return;
 				}
 
-				if(ShadowArmorUtils.swapWithChestSlot(chestSlot))
+				if(performArmorSwap(chestSlot))
 				{
 					lastSwapMs = now;
 					if(serverRetry.isChecked() && retriesLeft > 0)
 					{
 						retriesLeft--;
-						retryWaitTicks = 4;
+						retryWaitTicks = 5;
 					}else
 					{
 						pendingChestplateSwap = false;
@@ -214,9 +254,7 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 			}
 		}
 
-		// 2. If Jump is released OR player touched ground/water:
-		//    ONLY swap back if a hold-jump glide session was actually armed!
-		//    Otherwise, leave manually equipped Elytra untouched on the ground.
+		// 2. Released Jump or landed -> swap back ONLY if a glide session was armed
 		if(!jumpDown || blockedSurface)
 		{
 			pendingGlideTicks = -1;
@@ -227,22 +265,20 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 				pendingChestplateSwap = true;
 				releaseWaitTicks =
 					blockedSurface ? 0 : releaseDelayTicks.getValueI();
-				retriesLeft = serverRetry.isChecked() ? 5 : 0;
+				retriesLeft = serverRetry.isChecked() ? 3 : 0;
 				retryWaitTicks = 0;
 
-				// Try immediate swap if delay is 0 and off cooldown
 				if(releaseWaitTicks == 0 && now - lastSwapMs >= cooldown)
 				{
 					int chestSlot = ShadowArmorUtils
 						.findBestChestplateSlot(hotbarOnly.isChecked());
-					if(chestSlot != -1
-						&& ShadowArmorUtils.swapWithChestSlot(chestSlot))
+					if(chestSlot != -1 && performArmorSwap(chestSlot))
 					{
 						lastSwapMs = now;
 						if(serverRetry.isChecked() && retriesLeft > 0)
 						{
 							retriesLeft--;
-							retryWaitTicks = 4;
+							retryWaitTicks = 5;
 						}else
 						{
 							pendingChestplateSwap = false;
@@ -278,7 +314,6 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 			return;
 		}
 
-		// Already wearing Elytra (either manually equipped on ground or auto-swapped)
 		if(wearingElytra)
 		{
 			if(fallFlying)
@@ -287,7 +322,6 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 				return;
 			}
 
-			// Start gliding once past the jump apex while Jump is held
 			if(MC.player.canGlide() && glidePacketCooldown == 0
 				&& MC.player.getDeltaMovement().y < 0.05)
 			{
@@ -298,7 +332,6 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 			return;
 		}
 
-		// Wearing Chestplate: wait until falling / past jump apex and above Min Height
 		if(MC.player.getDeltaMovement().y > 0.05)
 			return;
 
@@ -313,7 +346,7 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 		if(elytraSlot == -1)
 			return;
 
-		if(ShadowArmorUtils.swapWithChestSlot(elytraSlot))
+		if(performArmorSwap(elytraSlot))
 		{
 			lastSwapMs = now;
 			swapBackArmed = true;
@@ -342,8 +375,7 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 			{
 				int chestSlot = ShadowArmorUtils
 					.findBestChestplateSlot(hotbarOnly.isChecked());
-				if(chestSlot != -1
-					&& ShadowArmorUtils.swapWithChestSlot(chestSlot))
+				if(chestSlot != -1 && performArmorSwap(chestSlot))
 					lastSwapMs = now;
 			}
 			return;
@@ -378,7 +410,7 @@ public final class AutoElytraHack extends Hack implements UpdateListener
 
 		int elytraSlot =
 			ShadowArmorUtils.findElytraSlot(hotbarOnly.isChecked(), true);
-		if(elytraSlot != -1 && ShadowArmorUtils.swapWithChestSlot(elytraSlot))
+		if(elytraSlot != -1 && performArmorSwap(elytraSlot))
 		{
 			lastSwapMs = now;
 			pendingGlideTicks = glideDelayTicks.getValueI();

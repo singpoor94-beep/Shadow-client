@@ -78,6 +78,24 @@ public final class ShadowArmorUtils
 		return true;
 	}
 
+	public static int swapWithChestHotbar(int hotbarSlot)
+	{
+		if(WurstClient.MC.player == null || hotbarSlot < 0 || hotbarSlot > 8)
+			return -1;
+
+		Inventory inv = WurstClient.MC.player.getInventory();
+		if(inv.getItem(hotbarSlot).isEmpty())
+			return -1;
+
+		int prevSlot = inv.getSelectedSlot();
+		inv.setSelectedSlot(hotbarSlot);
+		WurstClient.IMC.getGameMode().rightClickItem();
+
+		lastSwappedSlot = hotbarSlot;
+		lastSwapTimeMs = System.currentTimeMillis();
+		return prevSlot;
+	}
+
 	public static int findElytraSlot(boolean hotbarOnly, boolean skipBroken)
 	{
 		if(WurstClient.MC.player == null)
