@@ -23,9 +23,11 @@ import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.EntityHitResult;
 import net.wurstclient.Category;
 import net.wurstclient.SearchTags;
 import net.wurstclient.events.UpdateListener;
+import net.wurstclient.events.LeftClickListener;
 import net.wurstclient.hack.Hack;
 import net.wurstclient.settings.CheckboxSetting;
 import net.wurstclient.settings.EnumSetting;
@@ -43,7 +45,7 @@ import net.wurstclient.util.ShadowArmorUtils;
 
 @SearchTags({"auto mace", "mace swap", "mace smash", "breach swap",
 	"elytra mace", "mace dive"})
-public final class AutoMaceHack extends Hack implements UpdateListener
+public final class AutoMaceHack extends Hack implements UpdateListener, LeftClickListener
 {
 	public enum Mode
 	{
@@ -67,6 +69,54 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 	private final EnumSetting<Mode> mode = new EnumSetting<>("Mode",
 		"Auto Attack swaps to Mace (and optional Axe) and smashes automatically. Swap Only equips Mace while falling without swinging.",
 		Mode.values(), Mode.AUTO_ATTACK);
+
+	public enum StunSlamMode
+	{
+		BLOCKING_ONLY("Blocking Only"),
+		SHIELD_IN_HAND("Shield In Hand"),
+		ALWAYS("Always");
+
+		private final String label;
+
+		StunSlamMode(String label)
+		{
+			this.label = label;
+		}
+
+		@Override
+		public String toString()
+		{
+			return label;
+		}
+	}
+
+	private final CheckboxSetting priorityWindBurst = new CheckboxSetting(
+		"Priority Wind Burst",
+		"Always prioritizes your Wind Burst Mace for Mace smashes.", true);
+
+	private final CheckboxSetting strictWindBurstOnly = new CheckboxSetting(
+		"Strict Wind Burst Only",
+		"When Priority Wind Burst is enabled, only smashes with a Wind Burst Mace (never falls back to another Mace).",
+		true);
+
+	private final CheckboxSetting critBreachMace = new CheckboxSetting(
+		"Crit Hit Breach Mace",
+		"Automatically uses your Breach Mace during normal critical hits (both auto-attack and manual left-click crits).",
+		true);
+
+	private final CheckboxSetting stunSlam = new CheckboxSetting("Stun Slam",
+		"Disables a target's shield with your Axe and immediately follows with a Mace smash.",
+		true);
+
+	private final EnumSetting<StunSlamMode> stunSlamMode = new EnumSetting<>(
+		"Stun Slam Mode",
+		"Blocking Only = active shield block; Shield In Hand = holding shield (best for high ping); Always = Axe + Mace every smash.",
+		StunSlamMode.values(), StunSlamMode.BLOCKING_ONLY);
+
+	private final SliderSetting stunSlamDelayTicks = new SliderSetting(
+		"Stun Slam Delay",
+		"Ticks between Axe stun and Mace smash (0t = instant same-tick Stun Slam, 1-2t = stricter servers).",
+		0, 0, 3, 1, ValueDisplay.INTEGER.withSuffix("t"));
 
 	private final CheckboxSetting elytraDensityGroundBreach =
 		new CheckboxSetting("Elytra Density / Ground Breach",
@@ -192,6 +242,7 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 	private long swapBackAtMs;
 	private boolean pendingAttack;
 	private boolean pendingShieldBreak;
+	private boolean pendingIsCritBreach;
 	private Entity pendingTarget;
 	private int attackWaitTicks;
 	private long lastAttackTimeMs;
@@ -204,6 +255,12 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 		setCategory(Category.COMBAT);
 
 		addSetting(mode);
+		addSetting(priorityWindBurst);
+		addSetting(strictWindBurstOnly);
+		addSetting(critBreachMace);
+		addSetting(stunSlam);
+		addSetting(stunSlamMode);
+		addSetting(stunSlamDelayTicks);
 		addSetting(elytraDensityGroundBreach);
 		addSetting(strictBreachWithoutElytra);
 		addSetting(minFallHeight);
@@ -233,12 +290,14 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 	{
 		resetState();
 		EVENTS.add(UpdateListener.class, this);
+		EVENTS.add(LeftClickListener.class, this);
 	}
 
 	@Override
 	protected void onDisable()
 	{
 		EVENTS.remove(UpdateListener.class, this);
+		EVENTS.remove(LeftClickListener.class, this);
 		if(MC.player != null && previousSlot >= 0 && previousSlot <= 8
 			&& swapBack.isChecked())
 			MC.player.getInventory().setSelectedSlot(previousSlot);
@@ -251,6 +310,7 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 		pendingSwapBack = false;
 		pendingAttack = false;
 		pendingShieldBreak = false;
+		pendingIsCritBreach = false;
 		pendingTarget = null;
 		attackWaitTicks = 0;
 		elytraDiveArmed = false;
@@ -303,7 +363,8 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 			if(--attackWaitTicks > 0)
 				return;
 
-			int maceSlot = findMaceSlot(inv);
+			int maceSlot = pendingIsCritBreach ? findBreachMaceSlot(inv)
+				: findMaceSlot(inv);
 			if(pendingShieldBreak)
 			{
 				int axeSlot = findBestAxeSlot(inv);
@@ -315,45 +376,63 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 					lastAttackTimeMs = now;
 				}
 
+				// Instant 0-tick Stun Slam: Axe stun + Mace smash on the same tick
+				if(maceSlot != -1 && stunSlam.isChecked()
+					&& stunSlamDelayTicks.getValueI() == 0)
+				{
+					inv.setSelectedSlot(maceSlot);
+					MC.gameMode.attack(MC.player, pendingTarget);
+					swingHand.swing(InteractionHand.MAIN_HAND);
+					lastAttackTimeMs = now;
+					elytraDiveArmed = false;
+					pendingAttack = false;
+					pendingShieldBreak = false;
+					pendingIsCritBreach = false;
+					pendingTarget = null;
+					scheduleSwapBack(now);
+					return;
+				}
+
 				if(maceSlot != -1)
 				{
 					inv.setSelectedSlot(maceSlot);
 					pendingShieldBreak = false;
-					attackWaitTicks = Math.max(1, Math.max(
-						swapDelayTicks.getValueI(),
-						AntiBanHack.getMinSwapTicks()));
+					attackWaitTicks = stunSlam.isChecked()
+						? Math.max(1, stunSlamDelayTicks.getValueI())
+						: Math.max(1, Math.max(swapDelayTicks.getValueI(),
+							AntiBanHack.getMinSwapTicks()));
 				}else
 				{
 					pendingAttack = false;
 					pendingShieldBreak = false;
+					pendingIsCritBreach = false;
 					pendingTarget = null;
 					scheduleSwapBack(now);
 				}
 				return;
 			}
-
 			if(maceSlot != -1)
 			{
 				inv.setSelectedSlot(maceSlot);
 				MC.gameMode.attack(MC.player, pendingTarget);
 				swingHand.swing(InteractionHand.MAIN_HAND);
 				lastAttackTimeMs = now;
-				elytraDiveArmed = false;
+				if(!pendingIsCritBreach)
+					elytraDiveArmed = false;
 			}
-
 			pendingAttack = false;
+			pendingIsCritBreach = false;
 			pendingTarget = null;
 			scheduleSwapBack(now);
 			return;
 		}
 
 		int maceSlot = findMaceSlot(inv);
-		if(maceSlot == -1)
+		int critBreachSlot = critBreachMace.isChecked() ? findBreachMaceSlot(inv) : -1;
+		if(maceSlot == -1 && critBreachSlot == -1)
 			return;
-
 		boolean gliding = MC.player.isFallFlying();
-
-		if(gliding && elytraMaceDive.isChecked()
+		if(maceSlot != -1 && gliding && elytraMaceDive.isChecked()
 			&& ShadowArmorUtils.isWearingElytra())
 		{
 			double swapDist =
@@ -376,11 +455,11 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 					if(mode.getSelected() == Mode.AUTO_ATTACK && EntityUtils
 						.distanceToHitboxSq(diveTarget) <= reachSq)
 					{
-						boolean needsShield = shieldBreak.isChecked()
-							&& diveTarget instanceof LivingEntity le
-							&& le.isBlocking() && findBestAxeSlot(inv) != -1;
-						pendingAttack = true;
-						pendingShieldBreak = needsShield;
+						boolean needsShield = shouldStunSlam(diveTarget)
+						&& findBestAxeSlot(inv) != -1;
+					pendingAttack = true;
+					pendingShieldBreak = needsShield;
+					pendingIsCritBreach = false;
 						pendingTarget = diveTarget;
 						attackWaitTicks = Math.max(1, Math.max(
 							swapDelayTicks.getValueI(),
@@ -402,6 +481,9 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 
 		if(!fallValid)
 		{
+			if(critBreachSlot != -1 && handleCritBreachHit(inv, critBreachSlot,
+				now, effectiveReach, reachSq, gliding))
+				return;
 			if(previousSlot >= 0 && swapBack.isChecked() && !pendingSwapBack)
 			{
 				inv.setSelectedSlot(previousSlot);
@@ -409,6 +491,8 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 			}
 			return;
 		}
+		if(maceSlot == -1)
+			return;
 
 		Entity target = findTarget(effectiveReach, reachSq);
 		if(target == null)
@@ -435,8 +519,7 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 			&& MC.player.getAttackStrengthScale(0.5F) < minCooldown.getValue())
 			return;
 
-		boolean needsShieldBreak = shieldBreak.isChecked()
-			&& target instanceof LivingEntity le && le.isBlocking();
+		boolean needsShieldBreak = shouldStunSlam(target);
 		if(needsShieldBreak)
 		{
 			int axeSlot = findBestAxeSlot(inv);
@@ -445,12 +528,33 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 				if(previousSlot == -1 && inv.getSelectedSlot() != axeSlot)
 					previousSlot = inv.getSelectedSlot();
 				pendingSwapBack = false;
+
+				// Instant 0-tick Stun Slam: Axe shield break + Wind Burst Mace smash
+				if(stunSlam.isChecked() && stunSlamDelayTicks.getValueI() == 0
+					&& swapDelayTicks.getValueI() == 0)
+				{
+					inv.setSelectedSlot(axeSlot);
+					MC.gameMode.attack(MC.player, target);
+					swingHand.swing(InteractionHand.MAIN_HAND);
+
+					inv.setSelectedSlot(maceSlot);
+					MC.gameMode.attack(MC.player, target);
+					swingHand.swing(InteractionHand.MAIN_HAND);
+
+					lastAttackTimeMs = now;
+					elytraDiveArmed = false;
+					scheduleSwapBack(now);
+					return;
+				}
+
 				inv.setSelectedSlot(axeSlot);
 				pendingAttack = true;
 				pendingShieldBreak = true;
+				pendingIsCritBreach = false;
 				pendingTarget = target;
-				attackWaitTicks = Math.max(1, Math
-					.max(swapDelayTicks.getValueI(),
+				attackWaitTicks = stunSlam.isChecked()
+					? Math.max(1, swapDelayTicks.getValueI())
+					: Math.max(1, Math.max(swapDelayTicks.getValueI(),
 						AntiBanHack.getMinSwapTicks()));
 				return;
 			}
@@ -537,8 +641,192 @@ public final class AutoMaceHack extends Hack implements UpdateListener
 			.orElse(null);
 	}
 
+	@Override
+	public void onLeftClick(LeftClickEvent event)
+	{
+		if(MC.player == null || MC.level == null || MC.gameMode == null)
+			return;
+		if(!(MC.hitResult instanceof EntityHitResult))
+			return;
+
+		Inventory inv = MC.player.getInventory();
+		boolean gliding = MC.player.isFallFlying();
+
+		// Manual critical hit (falling below heavy smash height) -> Breach Mace
+		if(critBreachMace.isChecked() && isCriticalHitFall(gliding)
+			&& MC.player.fallDistance < minFallHeight.getValue())
+		{
+			int breachSlot = findBreachMaceSlot(inv);
+			if(breachSlot != -1 && inv.getSelectedSlot() != breachSlot)
+			{
+				if(previousSlot == -1)
+					previousSlot = inv.getSelectedSlot();
+				pendingSwapBack = false;
+				inv.setSelectedSlot(breachSlot);
+				scheduleSwapBack(System.currentTimeMillis());
+			}
+			return;
+		}
+
+		// Manual heavy smash click -> Priority Wind Burst Mace
+		if(priorityWindBurst.isChecked() && !MC.player.onGround()
+			&& !MC.player.isInWater()
+			&& MC.player.fallDistance >= minFallHeight.getValue())
+		{
+			int smashSlot = findMaceSlot(inv);
+			if(smashSlot != -1 && inv.getSelectedSlot() != smashSlot)
+			{
+				if(previousSlot == -1)
+					previousSlot = inv.getSelectedSlot();
+				pendingSwapBack = false;
+				inv.setSelectedSlot(smashSlot);
+				scheduleSwapBack(System.currentTimeMillis());
+			}
+		}
+	}
+
+	private boolean isCriticalHitFall(boolean gliding)
+	{
+		return MC.player != null && !MC.player.onGround()
+			&& !MC.player.isInWater() && !MC.player.onClimbable()
+			&& !MC.player.isPassenger() && !gliding
+			&& MC.player.fallDistance > 0.05F
+			&& MC.player.getDeltaMovement().y < 0.0;
+	}
+
+	private boolean handleCritBreachHit(Inventory inv, int breachSlot,
+		long now, double effectiveReach, double reachSq, boolean gliding)
+	{
+		if(!isCriticalHitFall(gliding))
+			return false;
+
+		Entity critTarget = findTarget(effectiveReach, reachSq);
+		if(critTarget == null)
+			return false;
+
+		if(mode.getSelected() == Mode.SWAP_ONLY)
+		{
+			if(inv.getSelectedSlot() != breachSlot)
+			{
+				if(previousSlot == -1)
+					previousSlot = inv.getSelectedSlot();
+				pendingSwapBack = false;
+				inv.setSelectedSlot(breachSlot);
+			}
+			return true;
+		}
+
+		long minAttackDelay =
+			attackDelayMs.getValueI() + AntiBanHack.getJitterMs();
+		if(now - lastAttackTimeMs < minAttackDelay)
+			return true;
+		if(minCooldown.getValue() > 0.0
+			&& MC.player.getAttackStrengthScale(0.5F) < minCooldown.getValue())
+			return true;
+
+		int delay = Math.max(swapDelayTicks.getValueI(),
+			AntiBanHack.getMinSwapTicks());
+		if(inv.getSelectedSlot() != breachSlot)
+		{
+			if(previousSlot == -1)
+				previousSlot = inv.getSelectedSlot();
+			pendingSwapBack = false;
+			inv.setSelectedSlot(breachSlot);
+			if(delay > 0)
+			{
+				pendingAttack = true;
+				pendingShieldBreak = false;
+				pendingIsCritBreach = true;
+				pendingTarget = critTarget;
+				attackWaitTicks = delay;
+				return true;
+			}
+		}
+
+		MC.gameMode.attack(MC.player, critTarget);
+		swingHand.swing(InteractionHand.MAIN_HAND);
+		lastAttackTimeMs = now;
+		scheduleSwapBack(now);
+		return true;
+	}
+
+	private boolean shouldStunSlam(Entity target)
+	{
+		if(!(target instanceof LivingEntity le))
+			return false;
+
+		if(stunSlam.isChecked())
+		{
+			return switch(stunSlamMode.getSelected())
+			{
+				case BLOCKING_ONLY -> le.isBlocking();
+				case SHIELD_IN_HAND -> le.isBlocking()
+					|| le.getMainHandItem().is(Items.SHIELD)
+					|| le.getOffhandItem().is(Items.SHIELD);
+				case ALWAYS -> true;
+			};
+		}
+
+		return shieldBreak.isChecked() && le.isBlocking();
+	}
+
+	private int findBreachMaceSlot(Inventory inv)
+	{
+		int bestSlot = -1;
+		int bestLevel = 0;
+
+		for(int i = 0; i <= 8; i++)
+		{
+			ItemStack stack = inv.getItem(i);
+			if(!stack.is(Items.MACE))
+				continue;
+
+			int lvl = getMaceEnchantLevel(stack, Enchantments.BREACH);
+			if(lvl > bestLevel)
+			{
+				bestLevel = lvl;
+				bestSlot = i;
+			}
+		}
+
+		return bestSlot;
+	}
+
 	private int findMaceSlot(Inventory inv)
 	{
+		if(priorityWindBurst.isChecked())
+		{
+			int bestWbSlot = -1;
+			int bestWbLevel = 0;
+			int bestDensityTie = -1;
+
+			for(int i = 0; i <= 8; i++)
+			{
+				ItemStack stack = inv.getItem(i);
+				if(!stack.is(Items.MACE))
+					continue;
+
+				int wbLvl = getMaceEnchantLevel(stack, Enchantments.WIND_BURST);
+				if(wbLvl <= 0)
+					continue;
+
+				int densLvl = getMaceEnchantLevel(stack, Enchantments.DENSITY);
+				if(wbLvl > bestWbLevel
+					|| (wbLvl == bestWbLevel && densLvl > bestDensityTie))
+				{
+					bestWbLevel = wbLvl;
+					bestDensityTie = densLvl;
+					bestWbSlot = i;
+				}
+			}
+
+			if(bestWbSlot != -1)
+				return bestWbSlot;
+
+			if(strictWindBurstOnly.isChecked())
+				return -1;
+		}
+
 		if(!elytraDensityGroundBreach.isChecked())
 		{
 			for(int i = 0; i <= 8; i++)
