@@ -113,7 +113,8 @@
     "ShadowLoadingOverlayMixin",
     "ShadowEntityCullMixin",
     "ShadowEntityShadowMixin",
-    "ShadowParticleMixin"
+    "ShadowParticleMixin",
+    "ShadowPlayerInfoMixin"
   ],
   "injectors": {
     "defaultRequire": 1

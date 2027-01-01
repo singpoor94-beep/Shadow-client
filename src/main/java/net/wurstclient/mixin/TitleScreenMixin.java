@@ -36,6 +36,7 @@ import net.minecraft.resources.Identifier;
 import net.wurstclient.WurstClient;
 import net.wurstclient.altmanager.screens.AltManagerScreen;
 import net.wurstclient.hacks.ShadowOptimizerHack;
+import net.wurstclient.shadow.ShadowCosmeticsManager;
 import net.wurstclient.shadow.ShadowCosmeticsScreen;
 
 @Mixin(TitleScreen.class)
@@ -259,13 +260,27 @@ public abstract class TitleScreenMixin extends Screen
 		// Player profile pill
 		boolean pillHover = isIn(mouseX, mouseY, pillX, barY, pillW, btnSize);
 		drawTopBox(graphics, pillX, barY, pillW, btnSize, pillHover);
-		// Mini monochrome player head avatar inside pill
-		int hx = pillX + 5;
-		int hy = barY + 5;
-		graphics.fill(hx, hy, hx + 12, hy + 12, 0xFF2B2E38);
-		graphics.fill(hx + 2, hy + 2, hx + 10, hy + 10, 0xFFD9DCE3);
-		graphics.fill(hx + 3, hy + 4, hx + 5, hy + 6, 0xFF101218);
-		graphics.fill(hx + 7, hy + 4, hx + 9, hy + 6, 0xFF101218);
+		// Active Shadow Skin avatar inside pill
+		int hx = pillX + 4;
+		int hy = barY + 3;
+		Identifier activeSkinTex = ShadowCosmeticsManager.getActiveSkinTexture();
+		if(activeSkinTex != null)
+		{
+			try
+			{
+				graphics.blit(RenderPipelines.GUI_TEXTURED, activeSkinTex,
+					hx, hy, 16.0F, 16.0F, 16, 16, 128, 128);
+				graphics.blit(RenderPipelines.GUI_TEXTURED, activeSkinTex,
+					hx, hy, 80.0F, 16.0F, 16, 16, 128, 128);
+			}catch(Throwable ignored)
+			{
+				graphics.fill(hx, hy, hx + 16, hy + 16, 0xFF2B2E38);
+			}
+		}else
+		{
+			graphics.fill(hx + 1, hy + 2, hx + 13, hy + 14, 0xFF2B2E38);
+			graphics.fill(hx + 3, hy + 4, hx + 11, hy + 12, 0xFFD9DCE3);
+		}
 		graphics.text(this.font, username, pillX + 22, barY + 7,
 			pillHover ? 0xFFFFFFFF : 0xFFD8DCE6);
 
