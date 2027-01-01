@@ -15,20 +15,20 @@ import net.wurstclient.Category;
 import net.wurstclient.SearchTags;
 import net.wurstclient.events.UpdateListener;
 import net.wurstclient.hack.Hack;
-import net.wurstclient.mixinterface.IKeyMapping;
+import net.wurstclient.mixin.ShadowMinecraftInvoker;
 import net.wurstclient.settings.CheckboxSetting;
 import net.wurstclient.settings.EnumSetting;
 import net.wurstclient.settings.SliderSetting;
 import net.wurstclient.settings.SliderSetting.ValueDisplay;
 
 @SearchTags({"spear lunge", "spear", "lunge", "spear boost", "spear jab",
-	"lunge swap"})
+	"instant lunge", "lunge swap"})
 public final class SpearLungeHack extends Hack implements UpdateListener
 {
 	public enum Mode
 	{
-		ONE_CLICK("One-Click"),
-		REPEAT("Repeat");
+		ONE_CLICK("One-Click (Instant)"),
+		REPEAT("Repeat (Chain)");
 
 		private final String label;
 
@@ -45,55 +45,48 @@ public final class SpearLungeHack extends Hack implements UpdateListener
 	}
 
 	private final EnumSetting<Mode> mode = new EnumSetting<>("Mode",
-		"One-Click fires one reliable Spear lunge and swaps back. Repeat chains lunges while toggled on.",
+		"One-Click fires an instant same-tick Spear lunge and swaps back. Repeat chains fast lunges while toggled on.",
 		Mode.values(), Mode.ONE_CLICK);
 
 	private final CheckboxSetting waitFullCooldown = new CheckboxSetting(
-		"Wait 100% Cooldown",
-		"Waits until the attack meter reaches 100% before jabbing so lunges never whiff on any Spear tier (Wood 13t - Netherite 23t).",
+		"Wait 100% Charge",
+		"Fires instantly if your attack bar is 100%. If pressed slightly early, waits the remaining few ticks so it never whiffs.",
 		true);
 
-	private final CheckboxSetting fastLungeSwap = new CheckboxSetting(
-		"Fast Lunge Swap",
-		"Uses a fast/empty hotbar slot to recharge cooldown in ~5t, then swaps to Spear and jabs immediately (great for fast chaining).",
-		false);
-
-	private final CheckboxSetting hungerGuard = new CheckboxSetting(
-		"Hunger Guard (>= 7)",
-		"Pauses cleanly when Survival hunger drops below 7 food points (3.5 drumsticks) instead of wasting swings.",
+	private final CheckboxSetting fastChargeSwap = new CheckboxSetting(
+		"Fast Charge Swap",
+		"Recharges attack speed on a fast/empty slot (~5 ticks) then swaps to Spear and lunges on the exact same tick.",
 		true);
-
-	private final SliderSetting equipDelayTicks = new SliderSetting(
-		"Equip Delay",
-		"Ticks to hold the Spear after swapping before jabbing (ignored in Fast Lunge Swap).",
-		1, 0, 5, 1, ValueDisplay.INTEGER.withSuffix("t"));
 
 	private final SliderSetting swapBackDelayTicks = new SliderSetting(
 		"Swap-Back Delay",
-		"Ticks to wait after the lunge fires before returning to your previous slot.",
-		2, 1, 8, 1, ValueDisplay.INTEGER.withSuffix("t"));
+		"Ticks after firing before swapping back to your previous slot (0t = same-tick instant, 1t = server-safe).",
+		1, 0, 6, 1, ValueDisplay.INTEGER.withSuffix("t"));
 
 	private final SliderSetting repeatDelayTicks = new SliderSetting(
-		"Extra Repeat Delay",
-		"Extra pause ticks between lunges in Repeat mode on top of full cooldown recharge.",
+		"Repeat Extra Delay",
+		"Extra ticks between chained lunges in Repeat mode on top of recharge.",
 		1, 0, 20, 1, ValueDisplay.INTEGER.withSuffix("t"));
+
+	private final CheckboxSetting hungerGuard = new CheckboxSetting(
+		"Hunger Guard (>= 7)",
+		"Prevents wasted swings when Survival hunger drops below 7 food points (3.5 drumsticks).",
+		true);
 
 	private final CheckboxSetting autoSwapSpear = new CheckboxSetting(
 		"Auto Swap Spear",
-		"Automatically selects your highest Lunge Spear from hotbar slots 1-9.",
+		"Automatically uses your highest Lunge Spear from hotbar slots 1-9.",
 		true);
 
 	private final CheckboxSetting swapBack = new CheckboxSetting("Swap Back",
 		"Restores your previous hotbar slot after lunging.", true);
 
 	private static final int STAGE_WAIT_READY = 0;
-	private static final int STAGE_WAIT_FIRE = 1;
-	private static final int STAGE_SWAP_BACK = 2;
+	private static final int STAGE_SWAP_BACK = 1;
 
 	private int prevSlot = -1;
 	private int stage = STAGE_WAIT_READY;
 	private int waitTicks;
-	private int pressTicks;
 	private int blockedTicks;
 
 	public SpearLungeHack()
@@ -103,11 +96,10 @@ public final class SpearLungeHack extends Hack implements UpdateListener
 
 		addSetting(mode);
 		addSetting(waitFullCooldown);
-		addSetting(fastLungeSwap);
-		addSetting(hungerGuard);
-		addSetting(equipDelayTicks);
+		addSetting(fastChargeSwap);
 		addSetting(swapBackDelayTicks);
 		addSetting(repeatDelayTicks);
+		addSetting(hungerGuard);
 		addSetting(autoSwapSpear);
 		addSetting(swapBack);
 	}
@@ -116,6 +108,12 @@ public final class SpearLungeHack extends Hack implements UpdateListener
 	protected void onEnable()
 	{
 		if(MC.player == null || MC.gameMode == null)
+		{
+			setEnabled(false);
+			return;
+		}
+
+		if(MC.player.containerMenu != MC.player.inventoryMenu)
 		{
 			setEnabled(false);
 			return;
@@ -132,14 +130,33 @@ public final class SpearLungeHack extends Hack implements UpdateListener
 		prevSlot = inv.getSelectedSlot();
 		stage = STAGE_WAIT_READY;
 		waitTicks = 0;
-		pressTicks = 0;
 		blockedTicks = 0;
 
-		if(!fastLungeSwap.isChecked() && autoSwapSpear.isChecked()
-			&& prevSlot != spearSlot)
+		// Try true 0-tick instant lunge immediately on activation
+		if(canLungeNow() && isChargeReady())
 		{
-			inv.setSelectedSlot(spearSlot);
-			waitTicks = equipDelayTicks.getValueI();
+			boolean fired = fireInstantLunge(inv, spearSlot);
+			if(fired)
+			{
+				if(mode.getSelected() == Mode.ONE_CLICK
+					&& swapBackDelayTicks.getValueI() == 0)
+				{
+					finishOneClick();
+					return;
+				}
+				stage = STAGE_SWAP_BACK;
+				waitTicks = Math.max(1, swapBackDelayTicks.getValueI());
+				EVENTS.add(UpdateListener.class, this);
+				return;
+			}
+		}
+
+		// If pressed slightly early while holding the Spear, hop to fast slot to charge in ~5t
+		if(fastChargeSwap.isChecked() && inv.getSelectedSlot() == spearSlot)
+		{
+			int fastSlot = findFastSwapSlot(inv, spearSlot);
+			if(fastSlot != -1)
+				inv.setSelectedSlot(fastSlot);
 		}
 
 		EVENTS.add(UpdateListener.class, this);
@@ -149,7 +166,6 @@ public final class SpearLungeHack extends Hack implements UpdateListener
 	protected void onDisable()
 	{
 		EVENTS.remove(UpdateListener.class, this);
-		releaseAttackKey();
 
 		if(mode.getSelected() == Mode.REPEAT && swapBack.isChecked()
 			&& MC.player != null && prevSlot >= 0 && prevSlot <= 8)
@@ -160,7 +176,6 @@ public final class SpearLungeHack extends Hack implements UpdateListener
 		prevSlot = -1;
 		stage = STAGE_WAIT_READY;
 		waitTicks = 0;
-		pressTicks = 0;
 		blockedTicks = 0;
 	}
 
@@ -173,10 +188,8 @@ public final class SpearLungeHack extends Hack implements UpdateListener
 			return;
 		}
 
-		// Pause cleanly while an inventory/container screen is open
 		if(MC.player.containerMenu != MC.player.inventoryMenu)
 		{
-			releaseAttackKey();
 			if(mode.getSelected() == Mode.ONE_CLICK)
 				finishOneClick();
 			return;
@@ -184,27 +197,21 @@ public final class SpearLungeHack extends Hack implements UpdateListener
 
 		Inventory inv = MC.player.getInventory();
 
-		// Stage 1: Verify the jab actually fired before releasing keyAttack
-		if(stage == STAGE_WAIT_FIRE)
+		// Stage 1: Post-lunge swap back (One-Click finishes; Repeat hops to fast recharge slot)
+		if(stage == STAGE_SWAP_BACK)
 		{
-			pressTicks++;
-			boolean jabFired = MC.player.getAttackStrengthScale(0.5F) < 0.85F;
-			if(!jabFired && pressTicks < 2)
+			if(--waitTicks > 0)
 				return;
-
-			releaseAttackKey();
 
 			if(mode.getSelected() == Mode.ONE_CLICK)
 			{
-				stage = STAGE_SWAP_BACK;
-				waitTicks = Math.max(1, swapBackDelayTicks.getValueI());
+				finishOneClick();
 				return;
 			}
 
-			// Repeat mode: optionally swap to a fast/empty slot for rapid recharge
-			if(fastLungeSwap.isChecked())
+			int spearSlot = findBestSpear(inv);
+			if(fastChargeSwap.isChecked() && spearSlot != -1)
 			{
-				int spearSlot = findBestSpear(inv);
 				int fastSlot = findFastSwapSlot(inv, spearSlot);
 				if(fastSlot != -1 && inv.getSelectedSlot() != fastSlot)
 					inv.setSelectedSlot(fastSlot);
@@ -216,17 +223,8 @@ public final class SpearLungeHack extends Hack implements UpdateListener
 			return;
 		}
 
-		// Stage 2: One-Click swap-back completion
-		if(stage == STAGE_SWAP_BACK)
-		{
-			if(waitTicks-- > 0)
-				return;
-			finishOneClick();
-			return;
-		}
-
-		// Stage 0: Wait until hunger, blockers, slot, and 100% cooldown are ready
-		if(isLungeBlocked())
+		// Stage 0: Wait for blockers, extra repeat delay, and 100% attack charge
+		if(!canLungeNow())
 		{
 			if(mode.getSelected() == Mode.ONE_CLICK && ++blockedTicks > 10)
 				finishOneClick();
@@ -234,11 +232,9 @@ public final class SpearLungeHack extends Hack implements UpdateListener
 		}
 		blockedTicks = 0;
 
-		if(hungerGuard.isChecked() && !MC.player.getAbilities().instabuild
-			&& MC.player.getFoodData().getFoodLevel() < 7)
+		if(waitTicks > 0)
 		{
-			if(mode.getSelected() == Mode.ONE_CLICK)
-				finishOneClick();
+			waitTicks--;
 			return;
 		}
 
@@ -249,81 +245,64 @@ public final class SpearLungeHack extends Hack implements UpdateListener
 			return;
 		}
 
-		if(waitTicks > 0)
+		if(!isChargeReady())
 		{
-			waitTicks--;
+			if(fastChargeSwap.isChecked() && inv.getSelectedSlot() == spearSlot)
+			{
+				int fastSlot = findFastSwapSlot(inv, spearSlot);
+				if(fastSlot != -1)
+					inv.setSelectedSlot(fastSlot);
+			}
 			return;
 		}
 
-		// Fast Lunge-Swap path: charge on fast/empty slot, then swap + jab together
-		if(fastLungeSwap.isChecked())
+		// Charge is 100% -> swap to Spear and invoke startAttack() in the exact same tick
+		if(fireInstantLunge(inv, spearSlot))
 		{
-			if(waitFullCooldown.isChecked()
-				&& MC.player.getAttackStrengthScale(0.5F) < 1.0F)
+			if(mode.getSelected() == Mode.ONE_CLICK
+				&& swapBackDelayTicks.getValueI() == 0)
 			{
-				if(inv.getSelectedSlot() == spearSlot)
-				{
-					int fastSlot = findFastSwapSlot(inv, spearSlot);
-					if(fastSlot != -1)
-						inv.setSelectedSlot(fastSlot);
-				}
+				finishOneClick();
 				return;
 			}
-
-			if(autoSwapSpear.isChecked() && inv.getSelectedSlot() != spearSlot)
-				inv.setSelectedSlot(spearSlot);
-
-			if(!inv.getItem(inv.getSelectedSlot()).is(ItemTags.SPEARS))
-				return;
-
-			fireJab();
-			return;
+			stage = STAGE_SWAP_BACK;
+			waitTicks = Math.max(1, swapBackDelayTicks.getValueI());
 		}
+	}
 
-		// Standard reliable path: equip Spear -> wait 100% charge -> fire jab
+	private boolean fireInstantLunge(Inventory inv, int spearSlot)
+	{
 		if(autoSwapSpear.isChecked() && inv.getSelectedSlot() != spearSlot)
-		{
 			inv.setSelectedSlot(spearSlot);
-			waitTicks = equipDelayTicks.getValueI();
-			return;
-		}
 
 		if(!inv.getItem(inv.getSelectedSlot()).is(ItemTags.SPEARS))
-		{
-			if(mode.getSelected() == Mode.ONE_CLICK)
-				finishOneClick();
-			return;
-		}
+			return false;
 
-		if(waitFullCooldown.isChecked()
-			&& MC.player.getAttackStrengthScale(0.5F) < 1.0F)
-			return;
-
-		fireJab();
+		((ShadowMinecraftInvoker)(Object)MC).shadowStartAttack();
+		return true;
 	}
 
-	private void fireJab()
+	private boolean isChargeReady()
 	{
-		IKeyMapping.get(MC.options.keyAttack).simulatePress(true);
-		pressTicks = 0;
-		stage = STAGE_WAIT_FIRE;
+		return !waitFullCooldown.isChecked()
+			|| MC.player.getAttackStrengthScale(0.5F) >= 1.0F;
 	}
 
-	private void releaseAttackKey()
+	private boolean canLungeNow()
 	{
-		IKeyMapping.get(MC.options.keyAttack).simulatePress(false);
-		IKeyMapping.get(MC.options.keyAttack).resetDownState();
-	}
+		if(MC.player.isFallFlying() || MC.player.isInWater()
+			|| MC.player.isPassenger() || MC.player.isUsingItem())
+			return false;
 
-	private boolean isLungeBlocked()
-	{
-		return MC.player.isFallFlying() || MC.player.isInWater()
-			|| MC.player.isPassenger() || MC.player.isUsingItem();
+		if(hungerGuard.isChecked() && !MC.player.getAbilities().instabuild
+			&& MC.player.getFoodData().getFoodLevel() < 7)
+			return false;
+
+		return true;
 	}
 
 	private void finishOneClick()
 	{
-		releaseAttackKey();
 		if(swapBack.isChecked() && MC.player != null && prevSlot >= 0
 			&& prevSlot <= 8)
 			MC.player.getInventory().setSelectedSlot(prevSlot);
@@ -365,7 +344,7 @@ public final class SpearLungeHack extends Hack implements UpdateListener
 
 	private int findFastSwapSlot(Inventory inv, int spearSlot)
 	{
-		// Prefer an empty hotbar slot (fastest 4.0 attack speed -> 5t recharge)
+		// Empty slot or non-tool item (Wind Charge, Pearl, Food) charges in ~5 ticks
 		for(int i = 0; i <= 8; i++)
 			if(i != spearSlot && inv.getItem(i).isEmpty())
 				return i;

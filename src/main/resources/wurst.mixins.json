@@ -108,7 +108,8 @@
     "xray.sodium.DefaultFluidRendererMixin",
     "zoom.CameraMixin",
     "zoom.KeyBindsListMixin",
-    "zoom.MouseHandlerMixin"
+    "zoom.MouseHandlerMixin",
+    "ShadowMinecraftInvoker"
   ],
   "injectors": {
     "defaultRequire": 1
