@@ -113,10 +113,20 @@ public final class AutoMaceHack extends Hack implements UpdateListener, LeftClic
 		"Blocking Only = active shield block; Shield In Hand = holding shield (best for high ping); Always = Axe + Mace every smash.",
 		StunSlamMode.values(), StunSlamMode.BLOCKING_ONLY);
 
+	private final CheckboxSetting strictServerStun = new CheckboxSetting(
+		"Strict Server Stun",
+		"Spaces Stun Slam across separate ticks (Swap Axe -> Wait -> Axe Hit -> Wait -> Swap Mace -> Wait -> Smash) to avoid anti-cheat flags.",
+		true);
+
 	private final SliderSetting stunSlamDelayTicks = new SliderSetting(
 		"Stun Slam Delay",
-		"Ticks between Axe stun and Mace smash (0t = instant same-tick Stun Slam, 1-2t = stricter servers).",
-		0, 0, 3, 1, ValueDisplay.INTEGER.withSuffix("t"));
+		"Ticks to wait after the Axe stun hit before switching to your Mace (1-2t recommended for strict servers).",
+		1, 0, 5, 1, ValueDisplay.INTEGER.withSuffix("t"));
+
+	private final SliderSetting stunMaceHoldTicks = new SliderSetting(
+		"Stun Mace Hold",
+		"Ticks to hold the Mace after swapping from Axe before smashing (1t+ for strict servers).",
+		1, 0, 4, 1, ValueDisplay.INTEGER.withSuffix("t"));
 
 	private final CheckboxSetting elytraDensityGroundBreach =
 		new CheckboxSetting("Elytra Density / Ground Breach",
@@ -243,6 +253,7 @@ public final class AutoMaceHack extends Hack implements UpdateListener, LeftClic
 	private boolean pendingAttack;
 	private boolean pendingShieldBreak;
 	private boolean pendingIsCritBreach;
+	private int stunStage;
 	private Entity pendingTarget;
 	private int attackWaitTicks;
 	private long lastAttackTimeMs;
@@ -260,7 +271,9 @@ public final class AutoMaceHack extends Hack implements UpdateListener, LeftClic
 		addSetting(critBreachMace);
 		addSetting(stunSlam);
 		addSetting(stunSlamMode);
+		addSetting(strictServerStun);
 		addSetting(stunSlamDelayTicks);
+		addSetting(stunMaceHoldTicks);
 		addSetting(elytraDensityGroundBreach);
 		addSetting(strictBreachWithoutElytra);
 		addSetting(minFallHeight);
@@ -311,6 +324,7 @@ public final class AutoMaceHack extends Hack implements UpdateListener, LeftClic
 		pendingAttack = false;
 		pendingShieldBreak = false;
 		pendingIsCritBreach = false;
+		stunStage = 0;
 		pendingTarget = null;
 		attackWaitTicks = 0;
 		elytraDiveArmed = false;
@@ -355,6 +369,8 @@ public final class AutoMaceHack extends Hack implements UpdateListener, LeftClic
 			{
 				pendingAttack = false;
 				pendingShieldBreak = false;
+				pendingIsCritBreach = false;
+				stunStage = 0;
 				pendingTarget = null;
 				scheduleSwapBack(now);
 				return;
@@ -368,6 +384,55 @@ public final class AutoMaceHack extends Hack implements UpdateListener, LeftClic
 			if(pendingShieldBreak)
 			{
 				int axeSlot = findBestAxeSlot(inv);
+
+				if(strictServerStun.isChecked())
+				{
+					// Stage 1: Hit with Axe ONLY (no slot switch on attack tick)
+					if(stunStage <= 1)
+					{
+						if(axeSlot != -1)
+						{
+							if(inv.getSelectedSlot() != axeSlot)
+							{
+								inv.setSelectedSlot(axeSlot);
+								attackWaitTicks = Math.max(1, Math.max(
+									swapDelayTicks.getValueI(),
+									AntiBanHack.getMinSwapTicks()));
+								return;
+							}
+							MC.gameMode.attack(MC.player, pendingTarget);
+							swingHand.swing(InteractionHand.MAIN_HAND);
+							lastAttackTimeMs = now;
+						}
+						stunStage = 2;
+						attackWaitTicks = Math.max(1,
+							stunSlamDelayTicks.getValueI());
+						return;
+					}
+
+					// Stage 2: Equip Wind Burst Mace ONLY (smash happens on next tick)
+					if(maceSlot != -1)
+					{
+						inv.setSelectedSlot(maceSlot);
+						pendingShieldBreak = false;
+						stunStage = 0;
+						attackWaitTicks = Math.max(1, Math.max(
+							stunMaceHoldTicks.getValueI(),
+							Math.max(swapDelayTicks.getValueI(),
+								AntiBanHack.getMinSwapTicks())));
+					}else
+					{
+						pendingAttack = false;
+						pendingShieldBreak = false;
+						pendingIsCritBreach = false;
+						stunStage = 0;
+						pendingTarget = null;
+						scheduleSwapBack(now);
+					}
+					return;
+				}
+
+				// Non-strict fast Stun Slam path
 				if(axeSlot != -1)
 				{
 					inv.setSelectedSlot(axeSlot);
@@ -376,7 +441,6 @@ public final class AutoMaceHack extends Hack implements UpdateListener, LeftClic
 					lastAttackTimeMs = now;
 				}
 
-				// Instant 0-tick Stun Slam: Axe stun + Mace smash on the same tick
 				if(maceSlot != -1 && stunSlam.isChecked()
 					&& stunSlamDelayTicks.getValueI() == 0)
 				{
@@ -388,6 +452,7 @@ public final class AutoMaceHack extends Hack implements UpdateListener, LeftClic
 					pendingAttack = false;
 					pendingShieldBreak = false;
 					pendingIsCritBreach = false;
+					stunStage = 0;
 					pendingTarget = null;
 					scheduleSwapBack(now);
 					return;
@@ -397,6 +462,7 @@ public final class AutoMaceHack extends Hack implements UpdateListener, LeftClic
 				{
 					inv.setSelectedSlot(maceSlot);
 					pendingShieldBreak = false;
+					stunStage = 0;
 					attackWaitTicks = stunSlam.isChecked()
 						? Math.max(1, stunSlamDelayTicks.getValueI())
 						: Math.max(1, Math.max(swapDelayTicks.getValueI(),
@@ -406,6 +472,7 @@ public final class AutoMaceHack extends Hack implements UpdateListener, LeftClic
 					pendingAttack = false;
 					pendingShieldBreak = false;
 					pendingIsCritBreach = false;
+					stunStage = 0;
 					pendingTarget = null;
 					scheduleSwapBack(now);
 				}
@@ -455,11 +522,15 @@ public final class AutoMaceHack extends Hack implements UpdateListener, LeftClic
 					if(mode.getSelected() == Mode.AUTO_ATTACK && EntityUtils
 						.distanceToHitboxSq(diveTarget) <= reachSq)
 					{
-						boolean needsShield = shouldStunSlam(diveTarget)
-						&& findBestAxeSlot(inv) != -1;
+						int diveAxe = findBestAxeSlot(inv);
+					boolean needsShield = shouldStunSlam(diveTarget)
+						&& diveAxe != -1;
+					if(needsShield && strictServerStun.isChecked())
+						inv.setSelectedSlot(diveAxe);
 					pendingAttack = true;
 					pendingShieldBreak = needsShield;
 					pendingIsCritBreach = false;
+					stunStage = needsShield ? 1 : 0;
 						pendingTarget = diveTarget;
 						attackWaitTicks = Math.max(1, Math.max(
 							swapDelayTicks.getValueI(),
@@ -530,7 +601,8 @@ public final class AutoMaceHack extends Hack implements UpdateListener, LeftClic
 				pendingSwapBack = false;
 
 				// Instant 0-tick Stun Slam: Axe shield break + Wind Burst Mace smash
-				if(stunSlam.isChecked() && stunSlamDelayTicks.getValueI() == 0
+				if(!strictServerStun.isChecked() && stunSlam.isChecked()
+					&& stunSlamDelayTicks.getValueI() == 0
 					&& swapDelayTicks.getValueI() == 0)
 				{
 					inv.setSelectedSlot(axeSlot);
@@ -551,11 +623,12 @@ public final class AutoMaceHack extends Hack implements UpdateListener, LeftClic
 				pendingAttack = true;
 				pendingShieldBreak = true;
 				pendingIsCritBreach = false;
+				stunStage = 1;
 				pendingTarget = target;
-				attackWaitTicks = stunSlam.isChecked()
-					? Math.max(1, swapDelayTicks.getValueI())
-					: Math.max(1, Math.max(swapDelayTicks.getValueI(),
-						AntiBanHack.getMinSwapTicks()));
+				attackWaitTicks = (strictServerStun.isChecked() || !stunSlam.isChecked())
+					? Math.max(1, Math.max(swapDelayTicks.getValueI(),
+						AntiBanHack.getMinSwapTicks()))
+					: Math.max(1, swapDelayTicks.getValueI());
 				return;
 			}
 		}

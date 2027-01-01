@@ -50,7 +50,7 @@ public final class NavigatorMainScreen extends NavigatorScreen
 	private static final Set<String> SHADOW_FEATURES = Set.of(
 		"AimAssist", "AntiBan", "AutoElytra", "AutoMace", "AutoPearl",
 		"AutoWindCharge", "ClickGUI", "ElytraHUD", "PearlCatch", "PrePot", "ShadowConfig",
-		"ShadowOptimizer", "SpearLunge");
+		"ShadowOptimizer", "ShieldStun", "SpearLunge");
 
 	private boolean matchesSelectedTab(Feature f)
 	{

@@ -6,6 +6,7 @@ import java.util.stream.Stream;
 
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.wurstclient.Category;
@@ -79,6 +80,45 @@ public final class AimAssistHack extends Hack
 		new CheckboxSetting("Aim while blocking",
 			"description.wurst.setting.aimassist.aim_while_blocking", true);
 
+	private final CheckboxSetting dynamicCombatAim = new CheckboxSetting(
+		"Combat Center / Idle Border",
+		"While fighting, smoothly aims at the center chest area. When not fighting, tracks only the nearest hitbox border.",
+		true);
+
+	private final SliderSetting combatTimeoutMs = new SliderSetting(
+		"Combat Duration",
+		"How long AimAssist stays in center-chest combat mode after swinging or taking/dealing a hit.",
+		1200, 200, 4000, 100, ValueDisplay.INTEGER.withSuffix("ms"));
+
+	private final SliderSetting chestHeight = new SliderSetting(
+		"Chest Aim Height",
+		"Target vertical height for center chest aim during combat (68% = upper chest).",
+		0.68, 0.40, 0.90, 0.02, ValueDisplay.PERCENTAGE);
+
+	private final CheckboxSetting slotFilter = new CheckboxSetting(
+		"Slot Filter",
+		"Only runs AimAssist while holding one of the ticked hotbar slots below (untick Wind Charge / Ender Pearl slots).",
+		true);
+
+	private final CheckboxSetting slot1 = new CheckboxSetting("Slot 1",
+		"Allow AimAssist while holding hotbar slot 1.", true);
+	private final CheckboxSetting slot2 = new CheckboxSetting("Slot 2",
+		"Allow AimAssist while holding hotbar slot 2.", true);
+	private final CheckboxSetting slot3 = new CheckboxSetting("Slot 3",
+		"Allow AimAssist while holding hotbar slot 3.", true);
+	private final CheckboxSetting slot4 = new CheckboxSetting("Slot 4",
+		"Allow AimAssist while holding hotbar slot 4.", true);
+	private final CheckboxSetting slot5 = new CheckboxSetting("Slot 5",
+		"Allow AimAssist while holding hotbar slot 5.", true);
+	private final CheckboxSetting slot6 = new CheckboxSetting("Slot 6",
+		"Allow AimAssist while holding hotbar slot 6.", true);
+	private final CheckboxSetting slot7 = new CheckboxSetting("Slot 7",
+		"Allow AimAssist while holding hotbar slot 7.", true);
+	private final CheckboxSetting slot8 = new CheckboxSetting("Slot 8",
+		"Allow AimAssist while holding hotbar slot 8.", true);
+	private final CheckboxSetting slot9 = new CheckboxSetting("Slot 9",
+		"Allow AimAssist while holding hotbar slot 9.", true);
+
 	private final EntityFilterList entityFilters =
 		new EntityFilterList(FilterPlayersSetting.genericCombat(false),
 			FilterCreativeSetting.genericCombat(true),
@@ -111,6 +151,7 @@ public final class AimAssistHack extends Hack
 			FilterInteractionsSetting.genericCombat(true));
 
 	private final MouseAimController mouseAim = new MouseAimController();
+	private long lastCombatTimeMs;
 	private Entity target;
 	private Entity lockedTarget;
 	private Vec3 lastTargetPos;
@@ -132,6 +173,19 @@ public final class AimAssistHack extends Hack
 		addSetting(ignoreMouseInput);
 		addSetting(checkLOS);
 		addSetting(aimWhileBlocking);
+		addSetting(dynamicCombatAim);
+		addSetting(combatTimeoutMs);
+		addSetting(chestHeight);
+		addSetting(slotFilter);
+		addSetting(slot1);
+		addSetting(slot2);
+		addSetting(slot3);
+		addSetting(slot4);
+		addSetting(slot5);
+		addSetting(slot6);
+		addSetting(slot7);
+		addSetting(slot8);
+		addSetting(slot9);
 
 		entityFilters.forEach(this::addSetting);
 	}
@@ -185,6 +239,13 @@ public final class AimAssistHack extends Hack
 
 		if(!aimWhileBlocking.isChecked() && MC.player.isUsingItem())
 			return;
+		if(!isAllowedHotbarSlot())
+		{
+			lockedTarget = null;
+			lastTargetPos = null;
+			mouseAim.reset();
+			return;
+		}
 
 		chooseTarget();
 		if(target == null)
@@ -296,7 +357,7 @@ public final class AimAssistHack extends Hack
 	@Override
 	public void onPreMotion()
 	{
-		if(target == null || MC.player == null)
+		if(target == null || MC.player == null || !isAllowedHotbarSlot())
 		{
 			mouseAim.reset();
 			lastTargetPos = null;
@@ -330,6 +391,57 @@ public final class AimAssistHack extends Hack
 		}
 
 		double pred = trackingPrediction.getValue();
+		if(dynamicCombatAim.isChecked())
+		{
+			long now = System.currentTimeMillis();
+			boolean fightingNow = MC.options.keyAttack.isDown()
+				|| MC.player.swinging || MC.player.hurtTime > 0
+				|| (target instanceof LivingEntity le && le.hurtTime > 0);
+			if(fightingNow)
+				lastCombatTimeMs = now;
+
+			boolean inCombat =
+				(now - lastCombatTimeMs) <= combatTimeoutMs.getValueI();
+			if(inCombat)
+			{
+				// Fighting: pull smoothly to center chest area
+				AABB baseBox = target.getBoundingBox();
+				double chestY = baseBox.minY
+					+ (baseBox.maxY - baseBox.minY) * chestHeight.getValue();
+				Vec3 chestPoint = new Vec3((baseBox.minX + baseBox.maxX) * 0.5,
+					chestY, (baseBox.minZ + baseBox.maxZ) * 0.5);
+				if(pred > 0.0)
+					chestPoint = chestPoint.add(targetMove.scale(pred * 0.6));
+				mouseAim.tick(chestPoint,
+					(int)AntiBanHack.getSafeAimSpeed(rotationSpeed.getValue()));
+				return;
+			}
+
+			// Not fighting: keep aim on the nearest hitbox border
+			Optional<Vec3> hitIdle = box.clip(eye, rayEnd);
+			if(hitIdle.isPresent())
+			{
+				if(pred <= 0.0 || targetMove.lengthSqr() < 1e-6)
+				{
+					mouseAim.reset();
+					return;
+				}
+				Vec3 trackPoint = hitIdle.get().add(targetMove.scale(pred));
+				mouseAim.tick(trackPoint,
+					(int)AntiBanHack.getSafeAimSpeed(rotationSpeed.getValue()));
+				return;
+			}
+
+			double borderInset = Math.min(0.02, innerMargin.getValue());
+			Vec3 borderPoint =
+				closestPointOnBoxToRay(eye, look, reach, box, borderInset);
+			if(pred > 0.0)
+				borderPoint = borderPoint.add(targetMove.scale(pred * 0.5));
+			mouseAim.tick(borderPoint,
+				(int)AntiBanHack.getSafeAimSpeed(rotationSpeed.getValue()));
+			return;
+		}
+
 		Optional<Vec3> hit = box.clip(eye, rayEnd);
 		if(hit.isPresent())
 		{
@@ -357,6 +469,26 @@ public final class AimAssistHack extends Hack
 	{
 		if(target != null)
 			mouseAim.applyTo(event, ignoreMouseInput.getValue());
+	}
+
+	private boolean isAllowedHotbarSlot()
+	{
+		if(!slotFilter.isChecked() || MC.player == null)
+			return true;
+
+		return switch(MC.player.getInventory().getSelectedSlot())
+		{
+			case 0 -> slot1.isChecked();
+			case 1 -> slot2.isChecked();
+			case 2 -> slot3.isChecked();
+			case 3 -> slot4.isChecked();
+			case 4 -> slot5.isChecked();
+			case 5 -> slot6.isChecked();
+			case 6 -> slot7.isChecked();
+			case 7 -> slot8.isChecked();
+			case 8 -> slot9.isChecked();
+			default -> false;
+		};
 	}
 
 	private static Vec3 closestPointOnBoxToRay(Vec3 eye, Vec3 dir,

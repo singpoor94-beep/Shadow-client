@@ -40,6 +40,7 @@ public final class HackList implements UpdateListener
 	public final net.wurstclient.hacks.PearlCatchHack pearlCatchHack = new net.wurstclient.hacks.PearlCatchHack();
 	public final net.wurstclient.hacks.PrePotHack prePotHack = new net.wurstclient.hacks.PrePotHack();
 	public final net.wurstclient.hacks.ElytraHudHack elytraHudHack = new net.wurstclient.hacks.ElytraHudHack();
+	public final net.wurstclient.hacks.ShieldStunHack shieldStunHack = new net.wurstclient.hacks.ShieldStunHack();
 	public final AirPlaceHack airPlaceHack = new AirPlaceHack();
 	public final AnchorAuraHack anchorAuraHack = new AnchorAuraHack();
 	public final AntiAfkHack antiAfkHack = new AntiAfkHack();
