@@ -109,7 +109,11 @@
     "zoom.CameraMixin",
     "zoom.KeyBindsListMixin",
     "zoom.MouseHandlerMixin",
-    "ShadowMinecraftInvoker"
+    "ShadowMinecraftInvoker",
+    "ShadowLoadingOverlayMixin",
+    "ShadowEntityCullMixin",
+    "ShadowEntityShadowMixin",
+    "ShadowParticleMixin"
   ],
   "injectors": {
     "defaultRequire": 1
