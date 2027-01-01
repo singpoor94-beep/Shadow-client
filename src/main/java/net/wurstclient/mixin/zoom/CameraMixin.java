@@ -14,6 +14,7 @@ import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 
 import net.minecraft.client.Camera;
 import net.wurstclient.WurstClient;
+import net.wurstclient.hacks.SmoothZoomHack;
 
 @Mixin(Camera.class)
 public abstract class CameraMixin
@@ -24,8 +25,9 @@ public abstract class CameraMixin
 	@ModifyReturnValue(method = "calculateFov(F)F", at = @At("RETURN"))
 	private float onCalculateFov(float original)
 	{
-		return WurstClient.INSTANCE.getOtfs().zoomOtf
+		float target = WurstClient.INSTANCE.getOtfs().zoomOtf
 			.changeFovBasedOnZoom(original);
+		return SmoothZoomHack.applySmoothFov(target);
 	}
 	
 	/**
