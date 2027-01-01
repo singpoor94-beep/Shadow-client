@@ -13,8 +13,8 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.wurstclient.shadow.ShadowCosmeticsManager.CapeEntry;
-import net.wurstclient.util.ShadowFonts;
 import net.wurstclient.shadow.ShadowCosmeticsManager.SkinEntry;
+import net.wurstclient.util.ShadowFonts;
 
 public final class ShadowCosmeticsScreen extends Screen
 {
@@ -54,14 +54,14 @@ public final class ShadowCosmeticsScreen extends Screen
 	public void extractBackground(GuiGraphicsExtractor graphics, int mouseX,
 		int mouseY, float partialTick)
 	{
-		graphics.fill(0, 0, this.width, this.height, 0xFF060608);
+		graphics.fill(0, 0, this.width, this.height, 0x88040508);
 	}
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX,
 		int mouseY, float partialTick)
 	{
-		graphics.fill(0, 0, this.width, this.height, 0xFF060608);
+		graphics.fill(0, 0, this.width, this.height, 0x77040508);
 
 		int pad = 16;
 		int panelW = Math.min(560, this.width - pad * 2);
@@ -70,19 +70,18 @@ public final class ShadowCosmeticsScreen extends Screen
 		int py = (this.height - panelH) / 2;
 
 		// Smooth anti-aliased rounded glass frame
-		safeBlit(graphics, PANEL_TEX, px, py, 0, 0, panelW, panelH, panelW, panelH);
+		blitTex(graphics, PANEL_TEX, px, py, panelW, panelH);
 
 		// Header
-		graphics.text(this.font, ShadowFonts.clean("SHADOW COSMETICS"), px + 14, py + 11,
-			0xFFFFFFFF);
-		drawButton(graphics, px + 148, py + 7, 74, 17, "SKINS", activeTab == 0,
+		drawClean(graphics, "SHADOW COSMETICS", px + 16, py + 11, 0xFFFFFFFF);
+		drawButton(graphics, px + 148, py + 7, 74, 18, "SKINS", activeTab == 0,
 			mouseX, mouseY);
-		drawButton(graphics, px + 228, py + 7, 94, 17, "CAPES (20)",
+		drawButton(graphics, px + 228, py + 7, 94, 18, "CAPES (20)",
 			activeTab == 1, mouseX, mouseY);
-		drawButton(graphics, px + panelW - 64, py + 7, 52, 17, "BACK", false,
+		drawButton(graphics, px + panelW - 66, py + 7, 54, 18, "BACK", false,
 			mouseX, mouseY);
 
-		graphics.fill(px + 12, py + 29, px + panelW - 12, py + 30, 0xFF232630);
+		graphics.fill(px + 14, py + 30, px + panelW - 14, py + 31, 0x22FFFFFF);
 
 		if(browserOpen)
 		{
@@ -90,12 +89,11 @@ public final class ShadowCosmeticsScreen extends Screen
 			return;
 		}
 
-		// Split layout: Left = List/Grid, Right = Live Preview & Controls
 		int previewW = Math.min(164, panelW / 3);
-		int listX = px + 12;
-		int listY = py + 36;
-		int listW = panelW - previewW - 32;
-		int listH = panelH - 58;
+		int listX = px + 14;
+		int listY = py + 37;
+		int listW = panelW - previewW - 36;
+		int listH = panelH - 59;
 		int prevX = listX + listW + 10;
 		int prevY = listY;
 
@@ -109,27 +107,25 @@ public final class ShadowCosmeticsScreen extends Screen
 				previewW, mouseX, mouseY);
 		}
 
-		// Footer status bar
 		int footY = py + panelH - 16;
 		if(System.currentTimeMillis() < statusUntilMs && !statusMsg.isEmpty())
 		{
-			graphics.text(this.font, ShadowFonts.clean(statusMsg), px + 14, footY, 0xFFE6ECFF);
+			drawClean(graphics, statusMsg, px + 14, footY, 0xFFE6ECFF);
 		}else
 		{
 			String tip = activeTab == 0
-				? "Scroll to browse • Import 64x64 PNG skins from Gallery or Downloads"
-				: "Scroll to browse • 20 offline animated capes with wavy physics";
-			graphics.text(this.font, ShadowFonts.clean(tip), px + 14, footY, 0xFF707584);
+				? "Scroll to browse  •  Import 64x64 PNG skins from Gallery or Downloads"
+				: "Scroll to browse  •  20 offline animated capes with wavy physics";
+			drawClean(graphics, tip, px + 14, footY, 0xFF7D8394);
 		}
 	}
 
 	private void renderSkinsTab(GuiGraphicsExtractor g, int lx, int ly, int lw,
 		int lh, int rx, int ry, int rw, int mx, int my)
 	{
-		// Top action bar inside skins panel
-		drawButton(g, lx, ly, 134, 18, "+ IMPORT FILES / GALLERY", false, mx,
+		drawButton(g, lx, ly, 140, 18, "+ IMPORT FILES / GALLERY", false, mx,
 			my);
-		drawButton(g, lx + 140, ly, 86, 18, "DEFAULT SKIN",
+		drawButton(g, lx + 146, ly, 88, 18, "DEFAULT SKIN",
 			!ShadowCosmeticsManager.isUsingCustomSkin(), mx, my);
 
 		int gridY = ly + 24;
@@ -162,28 +158,25 @@ public final class ShadowCosmeticsScreen extends Screen
 				boolean selected = skin.id().equals(activeId);
 				boolean hovered = isIn(mx, my, cx, cy, cardW, cardH);
 
-				int border = selected ? 0xFFFFFFFF
-					: (hovered ? 0xFF5A6072 : 0xFF232630);
-				int bg = selected ? 0xFF1F222C
-					: (hovered ? 0xFF161820 : 0xFF101117);
-				g.fill(cx - 1, cy - 1, cx + cardW + 1, cy + cardH + 1, border);
-				g.fill(cx, cy, cx + cardW, cy + cardH, bg);
+				blitTex(g, selected || hovered ? CARD_HOVER_TEX : CARD_TEX, cx,
+					cy, cardW, cardH);
+				if(selected)
+					g.fill(cx + 2, cy + cardH - 2, cx + cardW - 2, cy + cardH,
+						0xFFFFFFFF);
 
-				// Skin face thumbnail (8x8 at u=8,v=8 scaled x3 -> 24x24)
 				drawSkinFace(g, skin.texture(), cx + 6, cy + 7, 3);
 
 				String label = trim(skin.name(), cardW - 38);
-				g.text(this.font, ShadowFonts.clean(label), cx + 34, cy + 10,
-					selected || hovered ? 0xFFFFFFFF : 0xFFD0D4DE);
-				g.text(this.font, ShadowFonts.clean(skin.custom() ? "IMPORTED" : "INBUILT"),
-					cx + 34, cy + 22, selected ? 0xFFB8C4E0 : 0xFF6B7080);
+				drawClean(g, label, cx + 34, cy + 10,
+					selected || hovered ? 0xFFFFFFFF : 0xFFD4DAE6);
+				drawClean(g, skin.custom() ? "IMPORTED" : "INBUILT", cx + 34,
+					cy + 22, selected ? 0xFFC2CEEA : 0xFF747A8C);
 			}
 		}
 
-		// Right preview box
-		g.fill(rx - 1, ry - 1, rx + rw + 1, ry + lh + 1, 0xFF232630);
-		g.fill(rx, ry, rx + rw, ry + lh, 0xFF0A0B0F);
-		g.text(this.font, ShadowFonts.clean("SKIN PREVIEW"), rx + 10, ry + 8, 0xFFB8BCC6);
+		// Right preview card
+		blitTex(g, CARD_TEX, rx, ry, rw, lh);
+		drawClean(g, "SKIN PREVIEW", rx + 10, ry + 8, 0xFFB8C0D0);
 
 		Identifier activeTex = ShadowCosmeticsManager.getActiveSkinTexture();
 		if(activeTex != null)
@@ -192,10 +185,9 @@ public final class ShadowCosmeticsScreen extends Screen
 				ShadowCosmeticsManager.isSlimArms(), previewBackView);
 		}else
 		{
-			g.text(this.font, ShadowFonts.clean("Vanilla Default"), rx + 26, ry + 78, 0xFF8C92A0);
+			drawClean(g, "Vanilla Default", rx + 26, ry + 78, 0xFF8C92A0);
 		}
 
-		// Bottom preview controls
 		int ctrlY = ry + lh - 46;
 		String armLabel = ShadowCosmeticsManager.isSlimArms()
 			? "ARMS: SLIM (3px)" : "ARMS: CLASSIC (4px)";
@@ -248,29 +240,26 @@ public final class ShadowCosmeticsScreen extends Screen
 				boolean selected = cape.id().equals(activeId);
 				boolean hovered = isIn(mx, my, cx, cy, cardW, cardH);
 
-				int border = selected ? 0xFFFFFFFF
-					: (hovered ? 0xFF5A6072 : 0xFF232630);
-				int bg = selected ? 0xFF1F222C
-					: (hovered ? 0xFF161820 : 0xFF101117);
-				g.fill(cx - 1, cy - 1, cx + cardW + 1, cy + cardH + 1, border);
-				g.fill(cx, cy, cx + cardW, cy + cardH, bg);
+				blitTex(g, selected || hovered ? CARD_HOVER_TEX : CARD_TEX, cx,
+					cy, cardW, cardH);
+				if(selected)
+					g.fill(cx + 2, cy + cardH - 2, cx + cardW - 2, cy + cardH,
+						0xFFFFFFFF);
 
-				// Live animated mini cape thumbnail (10x16 scaled x2 -> 20x32)
 				Identifier frameTex = cape.frames()[frameIdx];
 				safeBlit(g, frameTex, cx + 6, cy + 3, 2, 2, 20, 32, 128, 64);
 
 				String label = trim(cape.name(), cardW - 34);
-				g.text(this.font, ShadowFonts.clean(label), cx + 30, cy + 10,
-					selected || hovered ? 0xFFFFFFFF : 0xFFD0D4DE);
-				g.text(this.font, ShadowFonts.clean("#" + (idx + 1) + " ANIMATED"), cx + 30,
-					cy + 22, selected ? 0xFFB8C4E0 : 0xFF6B7080);
+				drawClean(g, label, cx + 30, cy + 10,
+					selected || hovered ? 0xFFFFFFFF : 0xFFD4DAE6);
+				drawClean(g, "#" + (idx + 1) + " ANIMATED", cx + 30, cy + 22,
+					selected ? 0xFFC2CEEA : 0xFF747A8C);
 			}
 		}
 
-		// Right animated 16-segment wavy cape preview
-		g.fill(rx - 1, ry - 1, rx + rw + 1, ry + lh + 1, 0xFF232630);
-		g.fill(rx, ry, rx + rw, ry + lh, 0xFF0A0B0F);
-		g.text(this.font, ShadowFonts.clean("WAVY CAPE PREVIEW"), rx + 10, ry + 8, 0xFFB8BCC6);
+		// Right wavy cape preview card
+		blitTex(g, CARD_TEX, rx, ry, rw, lh);
+		drawClean(g, "WAVY CAPE PREVIEW", rx + 10, ry + 8, 0xFFB8C0D0);
 
 		Identifier activeCapeTex =
 			ShadowCosmeticsManager.getActiveCapeFrameTexture();
@@ -281,7 +270,7 @@ public final class ShadowCosmeticsScreen extends Screen
 				ShadowCosmeticsManager.getWaveStrength());
 		}else
 		{
-			g.text(this.font, ShadowFonts.clean("No Cape Selected"), rx + 26, ry + 78, 0xFF8C92A0);
+			drawClean(g, "No Cape Selected", rx + 26, ry + 78, 0xFF8C92A0);
 		}
 
 		int ctrlY = ry + lh - 46;
@@ -297,21 +286,20 @@ public final class ShadowCosmeticsScreen extends Screen
 		int pw, int ph, int mx, int my)
 	{
 		int x = px + 14;
-		int y = py + 36;
+		int y = py + 37;
 		int w = pw - 28;
 
-		g.text(this.font, ShadowFonts.clean("IMPORT SKIN PNG (MOBILE FILES & GALLERY)"), x, y,
+		drawClean(g, "IMPORT SKIN PNG (MOBILE FILES & GALLERY)", x, y,
 			0xFFFFFFFF);
-		drawButton(g, x + w - 62, y - 2, 62, 16, "CANCEL", false, mx, my);
+		drawButton(g, x + w - 62, y - 2, 62, 17, "CANCEL", false, mx, my);
 
-		// Quick folder pills: Gallery (DCIM), Pictures, Downloads, Saved
 		int pillY = y + 20;
 		List<Path> roots = ShadowCosmeticsManager.getQuickImportRoots();
 		int bx = x;
 		for(Path root : roots)
 		{
 			String lbl = labelForRoot(root);
-			int bw = Math.max(66, ShadowFonts.cleanWidth(this.font, lbl) + 16);
+			int bw = Math.max(66, textW(lbl) + 16);
 			if(bx + bw > x + w - 58)
 				break;
 			boolean active = root.equals(currentDir);
@@ -320,11 +308,9 @@ public final class ShadowCosmeticsScreen extends Screen
 		}
 		drawButton(g, x + w - 54, pillY, 54, 17, ".. UP", false, mx, my);
 
-		// Current path display
 		String pathStr = currentDir != null ? currentDir.toString() : "";
-		g.text(this.font, ShadowFonts.clean(trim(pathStr), w), x, pillY + 23, 0xFF8C92A0);
+		drawClean(g, trim(pathStr, w), x, pillY + 23, 0xFF8C92A0);
 
-		// Scrollable directory / PNG list
 		int listY = pillY + 36;
 		int listH = ph - (listY - py) - 22;
 		int rowH = 18;
@@ -332,14 +318,13 @@ public final class ShadowCosmeticsScreen extends Screen
 		int maxScroll = Math.max(0, browserEntries.size() - visible);
 		browserScroll = Math.max(0, Math.min(browserScroll, maxScroll));
 
-		g.fill(x - 1, listY - 1, x + w + 1, listY + listH + 1, 0xFF232630);
-		g.fill(x, listY, x + w, listY + listH, 0xFF0A0B0F);
+		blitTex(g, CARD_TEX, x, listY, w, listH);
 
 		if(browserEntries.isEmpty())
 		{
-			g.text(this.font,
-				ShadowFonts.clean("No PNG skins or folders here. Pick Gallery), Pictures, or Downloads above.",
-				x + 8, listY + 12, 0xFF7B808E);
+			drawClean(g,
+				"No PNG skins or folders here. Pick Gallery, Pictures, or Downloads above.",
+				x + 8, listY + 12, 0xFF8A90A2);
 		}else
 		{
 			for(int i = 0; i < visible; i++)
@@ -352,18 +337,18 @@ public final class ShadowCosmeticsScreen extends Screen
 				boolean isDir = Files.isDirectory(entry);
 				boolean hover = isIn(mx, my, x, ry, w, rowH);
 				if(hover)
-					g.fill(x + 1, ry, x + w - 1, ry + rowH, 0xFF1E212B);
+					g.fill(x + 2, ry, x + w - 2, ry + rowH, 0x33FFFFFF);
 				String tag = isDir ? "[DIR] " : "[PNG] ";
 				int col = isDir ? 0xFFB8C4E0
 					: (hover ? 0xFFFFFFFF : 0xFFD4D8E2);
-				g.text(this.font,
-					ShadowFonts.clean(trim(tag + entry.getFileName().toString()), w - 12), x + 6,
+				drawClean(g,
+					trim(tag + entry.getFileName().toString(), w - 12), x + 6,
 					ry + 5, col);
 			}
 		}
 
 		if(System.currentTimeMillis() < statusUntilMs && !statusMsg.isEmpty())
-			g.text(this.font, ShadowFonts.clean(statusMsg), x, py + ph - 16, 0xFFFFD080);
+			drawClean(g, statusMsg, x, py + ph - 16, 0xFFFFD080);
 	}
 
 	private void drawSkinFace(GuiGraphicsExtractor g, Identifier tex, int x,
@@ -399,23 +384,19 @@ public final class ShadowCosmeticsScreen extends Screen
 		int legRU = (back ? 12 : 4) * sc;
 		int legLU = (back ? 28 : 20) * sc;
 
-		// Head + overlay
 		safeBlit(g, tex, headX, topY, headU, 8 * sc, headW, headW, full, full);
 		safeBlit(g, tex, headX, topY, hatU, 8 * sc, headW, headW, full, full);
 
-		// Torso + jacket overlay
 		safeBlit(g, tex, bodyX, bodyY, torsoU, 20 * sc, bodyW, bodyH, full,
 			full);
 		safeBlit(g, tex, bodyX, bodyY, torsoU, 36 * sc, bodyW, bodyH, full,
 			full);
 
-		// Arms
 		safeBlit(g, tex, bodyX - armW - 1, bodyY, armRU, 20 * sc, armW, bodyH,
 			full, full);
 		safeBlit(g, tex, bodyX + bodyW + 1, bodyY, armLU, 52 * sc, armW, bodyH,
 			full, full);
 
-		// Legs
 		safeBlit(g, tex, bodyX, legY, legRU, 20 * sc, legW, bodyH, full, full);
 		safeBlit(g, tex, bodyX + legW, legY, legLU, 52 * sc, legW, bodyH, full,
 			full);
@@ -432,7 +413,6 @@ public final class ShadowCosmeticsScreen extends Screen
 		double t = (System.nanoTime() % 60_000_000_000L) / 1_000_000_000.0;
 		double speed = 3.2 * ShadowCosmeticsManager.getAnimationSpeed();
 
-		// 16 horizontal segments for live wavy cape flutter preview
 		for(int seg = 0; seg < 16; seg++)
 		{
 			float factor = seg / 15.0F;
@@ -444,6 +424,12 @@ public final class ShadowCosmeticsScreen extends Screen
 			safeBlit(g, tex, sx, sy, sc, (1 + seg) * sc, capeW, stripH, texW,
 				texH);
 		}
+	}
+
+	private static void blitTex(GuiGraphicsExtractor g, Identifier tex, int x,
+		int y, int w, int h)
+	{
+		safeBlit(g, tex, x, y, 0.0F, 0.0F, w, h, w, h);
 	}
 
 	private static void safeBlit(GuiGraphicsExtractor g, Identifier tex, int x,
@@ -462,11 +448,23 @@ public final class ShadowCosmeticsScreen extends Screen
 		String label, boolean active, int mx, int my)
 	{
 		boolean hover = isIn(mx, my, x, y, w, h);
-		safeBlit(g, active ? PILL_ACTIVE_TEX : (hover ? CARD_HOVER_TEX : PILL_TEX),
-			x, y, 0, 0, w, h, w, h);
-		int tw = ShadowFonts.cleanWidth(this.font, label);
-		g.text(this.font, ShadowFonts.clean(label), x + (w - tw) / 2, y + (h - 8) / 2,
+		blitTex(g,
+			active ? PILL_ACTIVE_TEX : (hover ? CARD_HOVER_TEX : PILL_TEX), x,
+			y, w, h);
+		int tw = textW(label);
+		drawClean(g, label, x + (w - tw) / 2, y + (h - 8) / 2,
 			active ? 0xFF0A0B0F : (hover ? 0xFFFFFFFF : 0xFFC8CEDB));
+	}
+
+	private void drawClean(GuiGraphicsExtractor g, String text, int x, int y,
+		int col)
+	{
+		g.text(this.font, ShadowFonts.clean(text), x, y, col);
+	}
+
+	private int textW(String text)
+	{
+		return ShadowFonts.cleanWidth(this.font, text);
 	}
 
 	@Override
@@ -483,22 +481,21 @@ public final class ShadowCosmeticsScreen extends Screen
 		int px = (this.width - panelW) / 2;
 		int py = (this.height - panelH) / 2;
 
-		// Header tabs & back
-		if(isIn(mx, my, px + 148, py + 7, 74, 17))
+		if(isIn(mx, my, px + 148, py + 7, 74, 18))
 		{
 			activeTab = 0;
 			scrollOffset = 0;
 			browserOpen = false;
 			return true;
 		}
-		if(isIn(mx, my, px + 228, py + 7, 94, 17))
+		if(isIn(mx, my, px + 228, py + 7, 94, 18))
 		{
 			activeTab = 1;
 			scrollOffset = 0;
 			browserOpen = false;
 			return true;
 		}
-		if(isIn(mx, my, px + panelW - 64, py + 7, 52, 17))
+		if(isIn(mx, my, px + panelW - 66, py + 7, 54, 18))
 		{
 			if(browserOpen)
 				browserOpen = false;
@@ -511,10 +508,10 @@ public final class ShadowCosmeticsScreen extends Screen
 			return handleBrowserClick(mx, my, px, py, panelW, panelH);
 
 		int previewW = Math.min(164, panelW / 3);
-		int lx = px + 12;
-		int ly = py + 36;
-		int lw = panelW - previewW - 32;
-		int lh = panelH - 58;
+		int lx = px + 14;
+		int ly = py + 37;
+		int lw = panelW - previewW - 36;
+		int lh = panelH - 59;
 		int rx = lx + lw + 10;
 		int ry = ly;
 
@@ -526,12 +523,12 @@ public final class ShadowCosmeticsScreen extends Screen
 	private boolean handleSkinsClick(double mx, double my, int lx, int ly,
 		int lw, int lh, int rx, int ry, int rw)
 	{
-		if(isIn(mx, my, lx, ly, 134, 18))
+		if(isIn(mx, my, lx, ly, 140, 18))
 		{
 			openBrowser(ShadowCosmeticsManager.getQuickImportRoots().get(0));
 			return true;
 		}
-		if(isIn(mx, my, lx + 140, ly, 86, 18))
+		if(isIn(mx, my, lx + 146, ly, 88, 18))
 		{
 			ShadowCosmeticsManager.selectSkin("");
 			showStatus("Reset to Vanilla Default Skin.");
@@ -649,10 +646,10 @@ public final class ShadowCosmeticsScreen extends Screen
 		int pw, int ph)
 	{
 		int x = px + 14;
-		int y = py + 36;
+		int y = py + 37;
 		int w = pw - 28;
 
-		if(isIn(mx, my, x + w - 62, y - 2, 62, 16))
+		if(isIn(mx, my, x + w - 62, y - 2, 62, 17))
 		{
 			browserOpen = false;
 			return true;
@@ -664,7 +661,7 @@ public final class ShadowCosmeticsScreen extends Screen
 		for(Path root : roots)
 		{
 			String lbl = labelForRoot(root);
-			int bw = Math.max(66, ShadowFonts.cleanWidth(this.font, lbl) + 16);
+			int bw = Math.max(66, textW(lbl) + 16);
 			if(bx + bw > x + w - 58)
 				break;
 			if(isIn(mx, my, bx, pillY, bw, 17))
@@ -790,10 +787,10 @@ public final class ShadowCosmeticsScreen extends Screen
 
 	private String trim(String text, int maxW)
 	{
-		if(ShadowFonts.cleanWidth(this.font, text) <= maxW)
+		if(textW(text) <= maxW)
 			return text;
 		String out = text;
-		while(out.length() > 3 && ShadowFonts.cleanWidth(this.font, out + "..") > maxW)
+		while(out.length() > 3 && textW(out + "..") > maxW)
 			out = out.substring(0, out.length() - 1);
 		return out + "..";
 	}
