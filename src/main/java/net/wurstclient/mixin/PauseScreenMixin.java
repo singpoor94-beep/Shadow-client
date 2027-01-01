@@ -27,6 +27,10 @@ import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
+import net.wurstclient.shadow.ShadowFeatherScreen;
+import net.wurstclient.util.ShadowFonts;
 import net.wurstclient.WurstClient;
 import net.wurstclient.options.WurstOptionsScreen;
 
@@ -35,6 +39,15 @@ public abstract class PauseScreenMixin extends Screen
 {
 	@Unique
 	private Button wurstOptionsButton;
+
+	@Unique
+	private Button shadowFeatherButton;
+	@Unique
+	private static final Identifier SHADOW_PAUSE_ICON = Identifier
+		.fromNamespaceAndPath("wurst", "textures/shadow/ui/pause_icon.png");
+	@Unique
+	private static final Identifier SHADOW_PAUSE_ICON_HOVER = Identifier
+		.fromNamespaceAndPath("wurst", "textures/shadow/ui/pause_icon_hover.png");
 	
 	private PauseScreenMixin(WurstClient wurst, Component title)
 	{
@@ -147,4 +160,56 @@ public abstract class PauseScreenMixin extends Screen
 		wurst.getOtfs().wurstOptionsOtf.drawWurstLogoOnButton(extractor,
 			wurstOptionsButton);
 	}
+
+	@Inject(method = "createPauseMenu()V", at = @At("TAIL"))
+	private void addShadowFeatherIconButton(CallbackInfo ci)
+	{
+		List<AbstractWidget> buttons = Screens.getWidgets(this);
+		int bx = this.width / 2 + 106;
+		int by = 40;
+		for(AbstractWidget w : buttons)
+		{
+			if(isTrKey(w, "menu.returnToGame"))
+			{
+				bx = w.getX() + w.getWidth() + 6;
+				by = w.getY();
+				break;
+			}
+		}
+		shadowFeatherButton = Button.builder(Component.empty(), b -> {
+			if(this.minecraft != null)
+				this.minecraft.gui.setScreen(new ShadowFeatherScreen(this));
+		}).bounds(bx, by, 20, 20).build();
+		buttons.add(shadowFeatherButton);
+	}
+
+	@Inject(
+		method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V",
+		at = @At("TAIL"))
+	private void drawShadowFeatherIconButton(GuiGraphicsExtractor extractor,
+		int mouseX, int mouseY, float partialTicks, CallbackInfo ci)
+	{
+		if(shadowFeatherButton == null)
+			return;
+		int bx = shadowFeatherButton.getX();
+		int by = shadowFeatherButton.getY();
+		boolean hover = shadowFeatherButton.isHovered();
+		try
+		{
+			extractor.blit(RenderPipelines.GUI_TEXTURED,
+				hover ? SHADOW_PAUSE_ICON_HOVER : SHADOW_PAUSE_ICON,
+				bx - 1, by - 1, 0.0F, 0.0F, 22, 22, 22, 22);
+		}catch(Throwable ignored)
+		{
+		}
+		if(hover && this.font != null)
+		{
+			String tip = "Shadow Menu";
+			int tw = ShadowFonts.cleanWidth(this.font, tip);
+			extractor.fill(bx + 25, by + 2, bx + 35 + tw, by + 18, 0xE60C0D12);
+			extractor.text(this.font, ShadowFonts.clean(tip), bx + 30, by + 6,
+				0xFFFFFFFF);
+		}
+	}
+
 }

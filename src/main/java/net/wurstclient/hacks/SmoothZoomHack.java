@@ -1,34 +1,20 @@
 package net.wurstclient.hacks;
 
-import net.wurstclient.Category;
-import net.wurstclient.SearchTags;
-import net.wurstclient.WurstClient;
-import net.wurstclient.hack.Hack;
-import net.wurstclient.settings.SliderSetting;
-import net.wurstclient.settings.SliderSetting.ValueDisplay;
+import net.wurstclient.shadow.ShadowFeatherConfig;
 
-@SearchTags({"smooth zoom", "zoom", "cinematic zoom", "optifine zoom"})
-public final class SmoothZoomHack extends Hack
+public final class SmoothZoomHack
 {
-	private final SliderSetting smoothSpeed = new SliderSetting("Smooth Speed",
-		"How quickly FOV eases in and out when zooming.", 12.0, 4.0, 24.0, 1.0,
-		ValueDisplay.DECIMAL);
-
 	private static float currentFov = -1.0F;
 	private static long lastNs;
 
-	public SmoothZoomHack()
+	private SmoothZoomHack()
 	{
-		super("SmoothZoom");
-		setCategory(Category.RENDER);
-		addSetting(smoothSpeed);
 	}
 
 	public static float applySmoothFov(float targetFov)
 	{
-		SmoothZoomHack h = WurstClient.INSTANCE.getHax() == null ? null
-			: WurstClient.INSTANCE.getHax().smoothZoomHack;
-		if(h == null || !h.isEnabled())
+		ShadowFeatherConfig.ensureLoaded();
+		if(!ShadowFeatherConfig.smoothZoomEnabled)
 		{
 			currentFov = targetFov;
 			lastNs = System.nanoTime();
@@ -46,7 +32,8 @@ public final class SmoothZoomHack extends Hack
 			return targetFov;
 		}
 
-		float factor = 1.0F - (float)Math.exp(-h.smoothSpeed.getValue() * dt);
+		float factor = 1.0F
+			- (float)Math.exp(-ShadowFeatherConfig.smoothZoomSpeed * dt);
 		currentFov += (targetFov - currentFov) * factor;
 		return currentFov;
 	}

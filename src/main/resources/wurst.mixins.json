@@ -115,7 +115,8 @@
     "ShadowEntityShadowMixin",
     "ShadowParticleMixin",
     "ShadowPlayerInfoMixin",
-    "ShadowFreeLookMixin"
+    "ShadowFreeLookMixin",
+    "ShadowMotionBlurMixin"
   ],
   "injectors": {
     "defaultRequire": 1

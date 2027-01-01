@@ -13,10 +13,22 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.wurstclient.shadow.ShadowCosmeticsManager.CapeEntry;
+import net.wurstclient.util.ShadowFonts;
 import net.wurstclient.shadow.ShadowCosmeticsManager.SkinEntry;
 
 public final class ShadowCosmeticsScreen extends Screen
 {
+	private static final Identifier PANEL_TEX = Identifier
+		.fromNamespaceAndPath("wurst", "textures/shadow/ui/panel_glass.png");
+	private static final Identifier CARD_TEX = Identifier
+		.fromNamespaceAndPath("wurst", "textures/shadow/ui/card_dark.png");
+	private static final Identifier CARD_HOVER_TEX = Identifier
+		.fromNamespaceAndPath("wurst", "textures/shadow/ui/card_hover.png");
+	private static final Identifier PILL_TEX = Identifier
+		.fromNamespaceAndPath("wurst", "textures/shadow/ui/btn_pill.png");
+	private static final Identifier PILL_ACTIVE_TEX = Identifier
+		.fromNamespaceAndPath("wurst", "textures/shadow/ui/btn_pill_active.png");
+
 	private final Screen parent;
 	private int activeTab; // 0 = Skins, 1 = Capes
 	private int scrollOffset;
@@ -57,13 +69,11 @@ public final class ShadowCosmeticsScreen extends Screen
 		int px = (this.width - panelW) / 2;
 		int py = (this.height - panelH) / 2;
 
-		// Outer frame
-		graphics.fill(px - 1, py - 1, px + panelW + 1, py + panelH + 1,
-			0xFF2B2E38);
-		graphics.fill(px, py, px + panelW, py + panelH, 0xF50C0D12);
+		// Smooth anti-aliased rounded glass frame
+		safeBlit(graphics, PANEL_TEX, px, py, 0, 0, panelW, panelH, panelW, panelH);
 
 		// Header
-		graphics.text(this.font, "SHADOW COSMETICS", px + 14, py + 11,
+		graphics.text(this.font, ShadowFonts.clean("SHADOW COSMETICS"), px + 14, py + 11,
 			0xFFFFFFFF);
 		drawButton(graphics, px + 148, py + 7, 74, 17, "SKINS", activeTab == 0,
 			mouseX, mouseY);
@@ -103,13 +113,13 @@ public final class ShadowCosmeticsScreen extends Screen
 		int footY = py + panelH - 16;
 		if(System.currentTimeMillis() < statusUntilMs && !statusMsg.isEmpty())
 		{
-			graphics.text(this.font, statusMsg, px + 14, footY, 0xFFE6ECFF);
+			graphics.text(this.font, ShadowFonts.clean(statusMsg), px + 14, footY, 0xFFE6ECFF);
 		}else
 		{
 			String tip = activeTab == 0
 				? "Scroll to browse • Import 64x64 PNG skins from Gallery or Downloads"
 				: "Scroll to browse • 20 offline animated capes with wavy physics";
-			graphics.text(this.font, tip, px + 14, footY, 0xFF707584);
+			graphics.text(this.font, ShadowFonts.clean(tip), px + 14, footY, 0xFF707584);
 		}
 	}
 
@@ -163,9 +173,9 @@ public final class ShadowCosmeticsScreen extends Screen
 				drawSkinFace(g, skin.texture(), cx + 6, cy + 7, 3);
 
 				String label = trim(skin.name(), cardW - 38);
-				g.text(this.font, label, cx + 34, cy + 10,
+				g.text(this.font, ShadowFonts.clean(label), cx + 34, cy + 10,
 					selected || hovered ? 0xFFFFFFFF : 0xFFD0D4DE);
-				g.text(this.font, skin.custom() ? "IMPORTED" : "INBUILT",
+				g.text(this.font, ShadowFonts.clean(skin.custom() ? "IMPORTED" : "INBUILT"),
 					cx + 34, cy + 22, selected ? 0xFFB8C4E0 : 0xFF6B7080);
 			}
 		}
@@ -173,7 +183,7 @@ public final class ShadowCosmeticsScreen extends Screen
 		// Right preview box
 		g.fill(rx - 1, ry - 1, rx + rw + 1, ry + lh + 1, 0xFF232630);
 		g.fill(rx, ry, rx + rw, ry + lh, 0xFF0A0B0F);
-		g.text(this.font, "SKIN PREVIEW", rx + 10, ry + 8, 0xFFB8BCC6);
+		g.text(this.font, ShadowFonts.clean("SKIN PREVIEW"), rx + 10, ry + 8, 0xFFB8BCC6);
 
 		Identifier activeTex = ShadowCosmeticsManager.getActiveSkinTexture();
 		if(activeTex != null)
@@ -182,7 +192,7 @@ public final class ShadowCosmeticsScreen extends Screen
 				ShadowCosmeticsManager.isSlimArms(), previewBackView);
 		}else
 		{
-			g.text(this.font, "Vanilla Default", rx + 26, ry + 78, 0xFF8C92A0);
+			g.text(this.font, ShadowFonts.clean("Vanilla Default"), rx + 26, ry + 78, 0xFF8C92A0);
 		}
 
 		// Bottom preview controls
@@ -250,9 +260,9 @@ public final class ShadowCosmeticsScreen extends Screen
 				safeBlit(g, frameTex, cx + 6, cy + 3, 2, 2, 20, 32, 128, 64);
 
 				String label = trim(cape.name(), cardW - 34);
-				g.text(this.font, label, cx + 30, cy + 10,
+				g.text(this.font, ShadowFonts.clean(label), cx + 30, cy + 10,
 					selected || hovered ? 0xFFFFFFFF : 0xFFD0D4DE);
-				g.text(this.font, "#" + (idx + 1) + " ANIMATED", cx + 30,
+				g.text(this.font, ShadowFonts.clean("#" + (idx + 1) + " ANIMATED"), cx + 30,
 					cy + 22, selected ? 0xFFB8C4E0 : 0xFF6B7080);
 			}
 		}
@@ -260,7 +270,7 @@ public final class ShadowCosmeticsScreen extends Screen
 		// Right animated 16-segment wavy cape preview
 		g.fill(rx - 1, ry - 1, rx + rw + 1, ry + lh + 1, 0xFF232630);
 		g.fill(rx, ry, rx + rw, ry + lh, 0xFF0A0B0F);
-		g.text(this.font, "WAVY CAPE PREVIEW", rx + 10, ry + 8, 0xFFB8BCC6);
+		g.text(this.font, ShadowFonts.clean("WAVY CAPE PREVIEW"), rx + 10, ry + 8, 0xFFB8BCC6);
 
 		Identifier activeCapeTex =
 			ShadowCosmeticsManager.getActiveCapeFrameTexture();
@@ -271,7 +281,7 @@ public final class ShadowCosmeticsScreen extends Screen
 				ShadowCosmeticsManager.getWaveStrength());
 		}else
 		{
-			g.text(this.font, "No Cape Selected", rx + 26, ry + 78, 0xFF8C92A0);
+			g.text(this.font, ShadowFonts.clean("No Cape Selected"), rx + 26, ry + 78, 0xFF8C92A0);
 		}
 
 		int ctrlY = ry + lh - 46;
@@ -290,7 +300,7 @@ public final class ShadowCosmeticsScreen extends Screen
 		int y = py + 36;
 		int w = pw - 28;
 
-		g.text(this.font, "IMPORT SKIN PNG (MOBILE FILES & GALLERY)", x, y,
+		g.text(this.font, ShadowFonts.clean("IMPORT SKIN PNG (MOBILE FILES & GALLERY)"), x, y,
 			0xFFFFFFFF);
 		drawButton(g, x + w - 62, y - 2, 62, 16, "CANCEL", false, mx, my);
 
@@ -301,7 +311,7 @@ public final class ShadowCosmeticsScreen extends Screen
 		for(Path root : roots)
 		{
 			String lbl = labelForRoot(root);
-			int bw = Math.max(66, this.font.width(lbl) + 16);
+			int bw = Math.max(66, ShadowFonts.cleanWidth(this.font, lbl) + 16);
 			if(bx + bw > x + w - 58)
 				break;
 			boolean active = root.equals(currentDir);
@@ -312,7 +322,7 @@ public final class ShadowCosmeticsScreen extends Screen
 
 		// Current path display
 		String pathStr = currentDir != null ? currentDir.toString() : "";
-		g.text(this.font, trim(pathStr, w), x, pillY + 23, 0xFF8C92A0);
+		g.text(this.font, ShadowFonts.clean(trim(pathStr), w), x, pillY + 23, 0xFF8C92A0);
 
 		// Scrollable directory / PNG list
 		int listY = pillY + 36;
@@ -328,7 +338,7 @@ public final class ShadowCosmeticsScreen extends Screen
 		if(browserEntries.isEmpty())
 		{
 			g.text(this.font,
-				"No PNG skins or folders here. Pick Gallery, Pictures, or Downloads above.",
+				ShadowFonts.clean("No PNG skins or folders here. Pick Gallery), Pictures, or Downloads above.",
 				x + 8, listY + 12, 0xFF7B808E);
 		}else
 		{
@@ -347,13 +357,13 @@ public final class ShadowCosmeticsScreen extends Screen
 				int col = isDir ? 0xFFB8C4E0
 					: (hover ? 0xFFFFFFFF : 0xFFD4D8E2);
 				g.text(this.font,
-					trim(tag + entry.getFileName().toString(), w - 12), x + 6,
+					ShadowFonts.clean(trim(tag + entry.getFileName().toString()), w - 12), x + 6,
 					ry + 5, col);
 			}
 		}
 
 		if(System.currentTimeMillis() < statusUntilMs && !statusMsg.isEmpty())
-			g.text(this.font, statusMsg, x, py + ph - 16, 0xFFFFD080);
+			g.text(this.font, ShadowFonts.clean(statusMsg), x, py + ph - 16, 0xFFFFD080);
 	}
 
 	private void drawSkinFace(GuiGraphicsExtractor g, Identifier tex, int x,
@@ -452,13 +462,11 @@ public final class ShadowCosmeticsScreen extends Screen
 		String label, boolean active, int mx, int my)
 	{
 		boolean hover = isIn(mx, my, x, y, w, h);
-		int border = active ? 0xFFFFFFFF : (hover ? 0xFF606678 : 0xFF282B36);
-		int bg = active ? 0xFF242834 : (hover ? 0xFF1A1D26 : 0xFF121319);
-		g.fill(x - 1, y - 1, x + w + 1, y + h + 1, border);
-		g.fill(x, y, x + w, y + h, bg);
-		int tw = this.font.width(label);
-		g.text(this.font, label, x + (w - tw) / 2, y + (h - 8) / 2,
-			active || hover ? 0xFFFFFFFF : 0xFFB8BCC6);
+		safeBlit(g, active ? PILL_ACTIVE_TEX : (hover ? CARD_HOVER_TEX : PILL_TEX),
+			x, y, 0, 0, w, h, w, h);
+		int tw = ShadowFonts.cleanWidth(this.font, label);
+		g.text(this.font, ShadowFonts.clean(label), x + (w - tw) / 2, y + (h - 8) / 2,
+			active ? 0xFF0A0B0F : (hover ? 0xFFFFFFFF : 0xFFC8CEDB));
 	}
 
 	@Override
@@ -656,7 +664,7 @@ public final class ShadowCosmeticsScreen extends Screen
 		for(Path root : roots)
 		{
 			String lbl = labelForRoot(root);
-			int bw = Math.max(66, this.font.width(lbl) + 16);
+			int bw = Math.max(66, ShadowFonts.cleanWidth(this.font, lbl) + 16);
 			if(bx + bw > x + w - 58)
 				break;
 			if(isIn(mx, my, bx, pillY, bw, 17))
@@ -782,10 +790,10 @@ public final class ShadowCosmeticsScreen extends Screen
 
 	private String trim(String text, int maxW)
 	{
-		if(this.font.width(text) <= maxW)
+		if(ShadowFonts.cleanWidth(this.font, text) <= maxW)
 			return text;
 		String out = text;
-		while(out.length() > 3 && this.font.width(out + "..") > maxW)
+		while(out.length() > 3 && ShadowFonts.cleanWidth(this.font, out + "..") > maxW)
 			out = out.substring(0, out.length() - 1);
 		return out + "..";
 	}

@@ -20,7 +20,10 @@ import java.util.function.Supplier;
 
 import com.mojang.blaze3d.platform.NativeImage;
 
+import java.util.UUID;
+
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraft.world.entity.player.PlayerSkin;
@@ -251,6 +254,7 @@ public final class ShadowCosmeticsManager
 		{
 			useCape = true;
 			selectedCapeId = id;
+			ensureCapeModelPartEnabled();
 		}
 		invalidateSkinCache();
 		saveConfig();
@@ -640,10 +644,68 @@ public final class ShadowCosmeticsManager
 		return original;
 	}
 
+	private static Class<?> cachedResourceTextureClass;
+
+	private static void ensureCapeModelPartEnabled()
+	{
+		try
+		{
+			Minecraft mc = Minecraft.getInstance();
+			if(mc == null || mc.options == null)
+				return;
+			Class<?> partCls = Class.forName(
+				"net.minecraft.world.entity.player.PlayerModelPart");
+			Object capePart = null;
+			for(Object c : partCls.getEnumConstants())
+			{
+				if(c.toString().equalsIgnoreCase("CAPE"))
+				{
+					capePart = c;
+					break;
+				}
+			}
+			if(capePart == null)
+				return;
+			for(Method m : mc.options.getClass().getMethods())
+			{
+				Class<?>[] t = m.getParameterTypes();
+				if(m.getName().toLowerCase().contains("modelpart")
+					&& t.length == 2 && t[0] == partCls
+					&& (t[1] == boolean.class || t[1] == Boolean.class))
+				{
+					m.invoke(mc.options, capePart, Boolean.TRUE);
+					break;
+				}
+			}
+		}catch(Throwable ignored)
+		{
+		}
+	}
+
+	private static Class<?> resolveResourceTextureClass(Object fallbackAsset)
+	{
+		if(cachedResourceTextureClass != null)
+			return cachedResourceTextureClass;
+		try
+		{
+			PlayerSkin def = DefaultPlayerSkin.get(
+				UUID.nameUUIDFromBytes("ShadowClient".getBytes()));
+			Object defBody = invokeNoArg(def, "body");
+			if(defBody != null)
+			{
+				cachedResourceTextureClass = defBody.getClass();
+				return cachedResourceTextureClass;
+			}
+		}catch(Throwable ignored)
+		{
+		}
+		return fallbackAsset.getClass();
+	}
+
 	private static Object wrapTextureAsset(Object templateAsset,
 		Identifier texturePath) throws Exception
 	{
-		Class<?> cls = templateAsset.getClass();
+		Class<?> cls = resolveResourceTextureClass(templateAsset);
 
 		// Prefer (Identifier id, Identifier texturePath) so exact path is preserved
 		for(Constructor<?> c : cls.getDeclaredConstructors())

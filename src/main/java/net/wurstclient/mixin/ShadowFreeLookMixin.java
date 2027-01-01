@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
-import net.wurstclient.hacks.FreeLookHack;
+import net.wurstclient.shadow.ShadowFeatherRuntime;
 
 @Mixin(Entity.class)
 public abstract class ShadowFreeLookMixin
@@ -17,9 +17,10 @@ public abstract class ShadowFreeLookMixin
 	private void onTurn(double yRot, double xRot, CallbackInfo ci)
 	{
 		Minecraft mc = Minecraft.getInstance();
-		if(mc != null && (Object)this == mc.player && FreeLookHack.isActive())
+		if(mc != null && (Object)this == mc.player
+			&& ShadowFeatherRuntime.isFreeLookConsumingMouse())
 		{
-			FreeLookHack.addMouseDelta(yRot, xRot);
+			ShadowFeatherRuntime.addFreeLookDelta(yRot, xRot);
 			ci.cancel();
 		}
 	}
@@ -29,8 +30,9 @@ public abstract class ShadowFreeLookMixin
 		CallbackInfoReturnable<Float> cir)
 	{
 		Minecraft mc = Minecraft.getInstance();
-		if(mc != null && (Object)this == mc.player && FreeLookHack.isActive())
-			cir.setReturnValue(FreeLookHack.getFreeYaw());
+		if(mc != null && (Object)this == mc.player
+			&& ShadowFeatherRuntime.isFreeLookActive())
+			cir.setReturnValue(ShadowFeatherRuntime.getFreeLookYaw());
 	}
 
 	@Inject(method = "getViewXRot(F)F", at = @At("HEAD"), cancellable = true)
@@ -38,7 +40,8 @@ public abstract class ShadowFreeLookMixin
 		CallbackInfoReturnable<Float> cir)
 	{
 		Minecraft mc = Minecraft.getInstance();
-		if(mc != null && (Object)this == mc.player && FreeLookHack.isActive())
-			cir.setReturnValue(FreeLookHack.getFreePitch());
+		if(mc != null && (Object)this == mc.player
+			&& ShadowFeatherRuntime.isFreeLookActive())
+			cir.setReturnValue(ShadowFeatherRuntime.getFreeLookPitch());
 	}
 }

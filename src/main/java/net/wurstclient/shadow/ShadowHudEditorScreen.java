@@ -5,12 +5,20 @@ import java.lang.reflect.Method;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
-import net.wurstclient.WurstClient;
-import net.wurstclient.hacks.PvpHudHack;
+import net.minecraft.resources.Identifier;
+import net.wurstclient.util.ShadowFonts;
 
 public final class ShadowHudEditorScreen extends Screen
 {
+	private static final Identifier PANEL_TEX = Identifier
+		.fromNamespaceAndPath("wurst", "textures/shadow/ui/hud_card.png");
+	private static final Identifier PILL_TEX = Identifier
+		.fromNamespaceAndPath("wurst", "textures/shadow/ui/btn_pill.png");
+	private static final Identifier PILL_ACTIVE_TEX = Identifier
+		.fromNamespaceAndPath("wurst", "textures/shadow/ui/btn_pill_active.png");
+
 	private final Screen parent;
 	private String draggingId;
 	private int dragOffX;
@@ -39,18 +47,15 @@ public final class ShadowHudEditorScreen extends Screen
 	{
 		g.fill(0, 0, this.width, this.height, 0x66050608);
 
-		// Live drag tracking (works smoothly with hold-drag OR click-to-place)
 		if(draggingId != null)
 		{
 			boolean down = isLeftMouseDown();
 			if(down)
 				wasPressedDuringDrag = true;
 
-			int[] sz = PvpHudHack.getWidgetSize(draggingId);
+			int[] sz = ShadowFeatherRuntime.getWidgetSize(draggingId);
 			int nx = mouseX - dragOffX;
 			int ny = mouseY - dragOffY;
-
-			// Snap to horizontal / vertical screen center within 6px
 			int centerX = (this.width - sz[0]) / 2;
 			int centerY = (this.height - sz[1]) / 2;
 			snapCenterX = Math.abs(nx - centerX) <= 6;
@@ -73,66 +78,60 @@ public final class ShadowHudEditorScreen extends Screen
 			}
 		}
 
-		// Snap guide lines
 		if(snapCenterX)
 			g.fill(this.width / 2, 0, this.width / 2 + 1, this.height,
-				0x99FFFFFF);
+				0x88FFFFFF);
 		if(snapCenterY)
 			g.fill(0, this.height / 2, this.width, this.height / 2 + 1,
-				0x99FFFFFF);
+				0x88FFFFFF);
 
-		// Render live preview of all PvP HUD widgets
-		PvpHudHack hud = WurstClient.INSTANCE.getHax().pvpHudHack;
-		hud.renderAllWidgets(g, true);
+		ShadowFeatherRuntime.getInstance().renderAllWidgets(g, true);
 
-		// Highlight outlines & hover labels for each widget
 		for(String id : ShadowHudLayout.ALL_WIDGETS)
 		{
-			int[] sz = PvpHudHack.getWidgetSize(id);
+			int[] sz = ShadowFeatherRuntime.getWidgetSize(id);
 			int wx = ShadowHudLayout.getX(id, this.width, sz[0]);
 			int wy = ShadowHudLayout.getY(id, this.height, sz[1]);
 			boolean hover = isIn(mouseX, mouseY, wx, wy, sz[0], sz[1]);
 			boolean active = id.equals(draggingId);
 
 			int col = active ? 0xFFFFFFFF
-				: (hover ? 0xAAFFFFFF : 0x44FFFFFF);
-			g.fill(wx - 2, wy - 2, wx + sz[0] + 2, wy - 1, col);
-			g.fill(wx - 2, wy + sz[1] + 1, wx + sz[0] + 2, wy + sz[1] + 2, col);
-			g.fill(wx - 2, wy - 2, wx - 1, wy + sz[1] + 2, col);
-			g.fill(wx + sz[0] + 1, wy - 2, wx + sz[0] + 2, wy + sz[1] + 2, col);
+				: (hover ? 0xAAFFFFFF : 0x33FFFFFF);
+			g.fill(wx - 1, wy - 1, wx + sz[0] + 1, wy, col);
+			g.fill(wx - 1, wy + sz[1], wx + sz[0] + 1, wy + sz[1] + 1, col);
+			g.fill(wx - 1, wy - 1, wx, wy + sz[1] + 1, col);
+			g.fill(wx + sz[0], wy - 1, wx + sz[0] + 1, wy + sz[1] + 1, col);
 
 			if(hover || active)
-			{
-				String lbl = ShadowHudLayout.getLabel(id);
-				g.text(this.font, lbl, wx, Math.max(4, wy - 11), 0xFFFFFFFF);
-			}
+				g.text(this.font,
+					ShadowFonts.clean(ShadowHudLayout.getLabel(id)), wx,
+					Math.max(4, wy - 11), 0xFFFFFFFF);
 		}
 
-		// Top control pill: [SAVE & CLOSE] [RESET LAYOUT]
 		int barW = 248;
 		int barX = (this.width - barW) / 2;
 		int barY = 10;
-		g.fill(barX - 1, barY - 1, barX + barW + 1, barY + 25, 0x66FFFFFF);
-		g.fill(barX, barY, barX + barW, barY + 24, 0xE60C0D12);
+		blitTex(g, PANEL_TEX, barX, barY, barW, 26);
 
-		drawBtn(g, barX + 6, barY + 4, 114, 16, "SAVE & CLOSE", mouseX,
+		drawBtn(g, barX + 6, barY + 4, 114, 18, "SAVE & CLOSE", mouseX,
 			mouseY);
-		drawBtn(g, barX + 126, barY + 4, 116, 16, "RESET LAYOUT", mouseX,
+		drawBtn(g, barX + 126, barY + 4, 116, 18, "RESET LAYOUT", mouseX,
 			mouseY);
 
-		String hint = "Drag any HUD box to move • Snaps to center";
-		g.text(this.font, hint, (this.width - this.font.width(hint)) / 2,
-			this.height - 16, 0xFFD0D4DE);
+		String hint = "Drag any HUD card to reposition  •  Snaps to center";
+		int hw = ShadowFonts.cleanWidth(this.font, hint);
+		g.text(this.font, ShadowFonts.clean(hint), (this.width - hw) / 2,
+			this.height - 16, 0xFFD4DAE6);
 	}
 
 	private void drawBtn(GuiGraphicsExtractor g, int x, int y, int w, int h,
 		String label, int mx, int my)
 	{
 		boolean hvr = isIn(mx, my, x, y, w, h);
-		g.fill(x, y, x + w, y + h, hvr ? 0xFF282C38 : 0xFF161820);
-		int tw = this.font.width(label);
-		g.text(this.font, label, x + (w - tw) / 2, y + 4,
-			hvr ? 0xFFFFFFFF : 0xFFC4C8D4);
+		blitTex(g, hvr ? PILL_ACTIVE_TEX : PILL_TEX, x, y, w, h);
+		int tw = ShadowFonts.cleanWidth(this.font, label);
+		g.text(this.font, ShadowFonts.clean(label), x + (w - tw) / 2, y + 5,
+			hvr ? 0xFF0A0B0F : 0xFFD8DEE9);
 	}
 
 	@Override
@@ -144,7 +143,6 @@ public final class ShadowHudEditorScreen extends Screen
 		double mx = event.x();
 		double my = event.y();
 
-		// If click-dropping an active widget
 		if(draggingId != null)
 		{
 			draggingId = null;
@@ -159,24 +157,23 @@ public final class ShadowHudEditorScreen extends Screen
 		int barX = (this.width - barW) / 2;
 		int barY = 10;
 
-		if(isIn(mx, my, barX + 6, barY + 4, 114, 16))
+		if(isIn(mx, my, barX + 6, barY + 4, 114, 18))
 		{
 			ShadowHudLayout.save();
-			PvpHudHack.showToast("HUD layout saved.");
+			ShadowFeatherRuntime.showToast("HUD layout saved.");
 			onClose();
 			return true;
 		}
-		if(isIn(mx, my, barX + 126, barY + 4, 116, 16))
+		if(isIn(mx, my, barX + 126, barY + 4, 116, 18))
 		{
 			ShadowHudLayout.resetDefaults(true);
-			PvpHudHack.showToast("HUD layout reset.");
+			ShadowFeatherRuntime.showToast("HUD layout reset.");
 			return true;
 		}
 
-		// Pick widget under cursor
 		for(String id : ShadowHudLayout.ALL_WIDGETS)
 		{
-			int[] sz = PvpHudHack.getWidgetSize(id);
+			int[] sz = ShadowFeatherRuntime.getWidgetSize(id);
 			int wx = ShadowHudLayout.getX(id, this.width, sz[0]);
 			int wy = ShadowHudLayout.getY(id, this.height, sz[1]);
 			if(isIn(mx, my, wx - 2, wy - 2, sz[0] + 4, sz[1] + 4))
@@ -188,7 +185,6 @@ public final class ShadowHudEditorScreen extends Screen
 				return true;
 			}
 		}
-
 		return super.mouseClicked(event, doubleClick);
 	}
 
@@ -214,6 +210,18 @@ public final class ShadowHudEditorScreen extends Screen
 		ShadowHudLayout.save();
 		if(this.minecraft != null)
 			this.minecraft.gui.setScreen(parent);
+	}
+
+	private static void blitTex(GuiGraphicsExtractor g, Identifier tex, int x,
+		int y, int w, int h)
+	{
+		try
+		{
+			g.blit(RenderPipelines.GUI_TEXTURED, tex, x, y, 0.0F, 0.0F, w, h, w,
+				h);
+		}catch(Throwable ignored)
+		{
+		}
 	}
 
 	private static boolean isIn(double mx, double my, int x, int y, int w,

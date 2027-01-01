@@ -32,7 +32,6 @@ public final class HackList implements UpdateListener
 	public final net.wurstclient.hacks.AntiBanHack antiBanHack = new net.wurstclient.hacks.AntiBanHack();
 	public final net.wurstclient.hacks.AutoElytraHack autoElytraHack = new net.wurstclient.hacks.AutoElytraHack();
 	public final net.wurstclient.hacks.AutoMaceHack autoMaceHack = new net.wurstclient.hacks.AutoMaceHack();
-	public final net.wurstclient.hacks.ShadowOptimizerHack shadowOptimizerHack = new net.wurstclient.hacks.ShadowOptimizerHack();
 	public final net.wurstclient.hacks.ShadowConfigHack shadowConfigHack = new net.wurstclient.hacks.ShadowConfigHack();
 	public final net.wurstclient.hacks.AutoWindChargeHack autoWindChargeHack = new net.wurstclient.hacks.AutoWindChargeHack();
 	public final net.wurstclient.hacks.AutoPearlHack autoPearlHack = new net.wurstclient.hacks.AutoPearlHack();
@@ -41,12 +40,7 @@ public final class HackList implements UpdateListener
 	public final net.wurstclient.hacks.PrePotHack prePotHack = new net.wurstclient.hacks.PrePotHack();
 	public final net.wurstclient.hacks.ElytraHudHack elytraHudHack = new net.wurstclient.hacks.ElytraHudHack();
 	public final net.wurstclient.hacks.ShieldStunHack shieldStunHack = new net.wurstclient.hacks.ShieldStunHack();
-	public final net.wurstclient.hacks.PvpHudHack pvpHudHack = new net.wurstclient.hacks.PvpHudHack();
-	public final net.wurstclient.hacks.HudEditorHack hudEditorHack = new net.wurstclient.hacks.HudEditorHack();
-	public final net.wurstclient.hacks.FreeLookHack freeLookHack = new net.wurstclient.hacks.FreeLookHack();
-	public final net.wurstclient.hacks.SmoothZoomHack smoothZoomHack = new net.wurstclient.hacks.SmoothZoomHack();
 	public final net.wurstclient.hacks.WindBounceHack windBounceHack = new net.wurstclient.hacks.WindBounceHack();
-	public final net.wurstclient.hacks.ShadowPresetsHack shadowPresetsHack = new net.wurstclient.hacks.ShadowPresetsHack();
 	public final AirPlaceHack airPlaceHack = new AirPlaceHack();
 	public final AnchorAuraHack anchorAuraHack = new AnchorAuraHack();
 	public final AntiAfkHack antiAfkHack = new AntiAfkHack();

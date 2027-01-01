@@ -69,6 +69,20 @@ public final class ShadowFonts
 		new FontDescription.Resource(
 			Identifier.fromNamespaceAndPath("wurst", "shadow_clean")));
 
+
+	public static Component clean(String text)
+	{
+		if(text == null)
+			return Component.empty();
+
+		return Component.literal(text).withStyle(STYLE_CLEAN);
+	}
+
+	public static int cleanWidth(Font font, String text)
+	{
+		return font.width(clean(text));
+	}
+
 	public static Component ui(String text)
 	{
 		if(text == null)
