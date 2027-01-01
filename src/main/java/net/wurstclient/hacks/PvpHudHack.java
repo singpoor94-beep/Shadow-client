@@ -263,7 +263,7 @@ public final class PvpHudHack extends Hack implements GUIRenderListener,
 	@Override
 	public void onRenderGUI(GuiGraphicsExtractor g, float partialTicks)
 	{
-		if(MC.player == null || MC.options.hideGui)
+		if(MC.player == null)
 			return;
 		if(MC.gui.screen() != null)
 			return;
