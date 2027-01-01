@@ -14,6 +14,15 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+
+import net.fabricmc.fabric.api.client.screen.v1.Screens;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -56,6 +65,8 @@ public abstract class TitleScreenMixin extends Screen
 	@Unique
 	private boolean smokeInit;
 	@Unique
+	private Button vanillaOptionsButton;
+	@Unique
 	private long lastFrameNs;
 	@Unique
 	private float smoothFps = 60.0F;
@@ -72,6 +83,17 @@ public abstract class TitleScreenMixin extends Screen
 	{
 		if(!WurstClient.INSTANCE.isEnabled())
 			return;
+
+		vanillaOptionsButton = null;
+		for(AbstractWidget widget : Screens.getWidgets(this))
+		{
+			if(widget instanceof Button btn
+				&& btn.getMessage().getString().equals(I18n.get("menu.options")))
+			{
+				vanillaOptionsButton = btn;
+				break;
+			}
+		}
 
 		clearWidgets();
 		initSmokeIfNeeded();
@@ -358,8 +380,7 @@ public abstract class TitleScreenMixin extends Screen
 		}
 		if(isIn(mx, my, gearX, barY, btnSize, btnSize))
 		{
-			this.minecraft.gui.setScreen(
-				new OptionsScreen(this, this.minecraft.options));
+			openOptionsScreen();
 			cir.setReturnValue(true);
 			return;
 		}
@@ -380,9 +401,82 @@ public abstract class TitleScreenMixin extends Screen
 				new ShadowCosmeticsScreen(this, 0));
 			case 3 -> this.minecraft.gui.setScreen(new AltManagerScreen(this,
 				WurstClient.INSTANCE.getAltManager()));
-			case 4 -> this.minecraft.gui.setScreen(
-				new OptionsScreen(this, this.minecraft.options));
+			case 4 -> openOptionsScreen();
 			case 5 -> this.minecraft.stop();
+		}
+	}
+
+	@Unique
+	private void openOptionsScreen()
+	{
+		if(this.minecraft == null)
+			return;
+
+		// 1. Trigger Mojang's exact vanilla TitleScreen Options button callback
+		if(vanillaOptionsButton != null)
+		{
+			try
+			{
+				for(Class<?> c = vanillaOptionsButton.getClass(); c != null
+					&& c != Object.class; c = c.getSuperclass())
+				{
+					for(Field f : c.getDeclaredFields())
+					{
+						if(Button.OnPress.class.isAssignableFrom(f.getType()))
+						{
+							f.setAccessible(true);
+							Button.OnPress handler =
+								(Button.OnPress)f.get(vanillaOptionsButton);
+							if(handler != null)
+							{
+								handler.onPress(vanillaOptionsButton);
+								return;
+							}
+						}
+					}
+				}
+			}catch(Throwable ignored)
+			{
+			}
+		}
+
+		// 2. Fallback: match MC 26.2 OptionsScreen constructor dynamically
+		try
+		{
+			for(Constructor<?> ctor : OptionsScreen.class
+				.getDeclaredConstructors())
+			{
+				Class<?>[] types = ctor.getParameterTypes();
+				Object[] args = new Object[types.length];
+				boolean ok = true;
+				for(int i = 0; i < types.length; i++)
+				{
+					Class<?> t = types[i];
+					if(Screen.class.isAssignableFrom(t))
+						args[i] = this;
+					else if(Options.class.isAssignableFrom(t))
+						args[i] = this.minecraft.options;
+					else if(Minecraft.class.isAssignableFrom(t))
+						args[i] = this.minecraft;
+					else if(t == boolean.class || t == Boolean.class)
+						args[i] = Boolean.FALSE;
+					else if(t == int.class || t == Integer.class)
+						args[i] = Integer.valueOf(0);
+					else
+					{
+						ok = false;
+						break;
+					}
+				}
+				if(ok)
+				{
+					ctor.setAccessible(true);
+					this.minecraft.gui.setScreen((Screen)ctor.newInstance(args));
+					return;
+				}
+			}
+		}catch(Throwable ignored)
+		{
 		}
 	}
 
