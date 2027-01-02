@@ -18,6 +18,10 @@ import net.wurstclient.util.ShadowFonts;
 
 public final class ShadowCosmeticsScreen extends Screen
 {
+	private record PngEntry(Path path, long modifiedMs)
+	{
+	}
+
 	private static final Identifier PANEL_TEX = Identifier
 		.fromNamespaceAndPath("wurst", "textures/shadow/ui/panel_glass.png");
 	private static final Identifier CARD_TEX = Identifier
@@ -38,6 +42,8 @@ public final class ShadowCosmeticsScreen extends Screen
 	private boolean browserOpen;
 	private Path currentDir;
 	private final List<Path> browserEntries = new ArrayList<>();
+	private int browserPngCount;
+	private int browserDirCount;
 	private int browserScroll;
 	private String statusMsg = "";
 	private long statusUntilMs;
@@ -69,7 +75,6 @@ public final class ShadowCosmeticsScreen extends Screen
 		int px = (this.width - panelW) / 2;
 		int py = (this.height - panelH) / 2;
 
-		// Smooth anti-aliased rounded glass frame
 		blitTex(graphics, PANEL_TEX, px, py, panelW, panelH);
 
 		// Header
@@ -114,8 +119,8 @@ public final class ShadowCosmeticsScreen extends Screen
 		}else
 		{
 			String tip = activeTab == 0
-				? "Scroll to browse  •  Import 64x64 PNG skins from Gallery or Downloads"
-				: "Scroll to browse  •  20 offline animated capes with wavy physics";
+				? "Use ^ / v or scroll  •  Import 64x64 PNG skins from Gallery or Downloads"
+				: "Use ^ / v or scroll  •  20 offline animated capes with wavy physics";
 			drawClean(graphics, tip, px + 14, footY, 0xFF7D8394);
 		}
 	}
@@ -130,9 +135,13 @@ public final class ShadowCosmeticsScreen extends Screen
 
 		int gridY = ly + 24;
 		int gridH = lh - 24;
-		int cols = lw >= 290 ? 3 : 2;
+		int sbW = 20;
+		int gridW = lw - sbW - 6;
+		int sbX = lx + gridW + 6;
+
+		int cols = gridW >= 280 ? 3 : 2;
 		int gap = 6;
-		int cardW = (lw - gap * (cols - 1)) / cols;
+		int cardW = (gridW - gap * (cols - 1)) / cols;
 		int cardH = 38;
 		int visibleRows = Math.max(1, gridH / (cardH + gap));
 
@@ -174,6 +183,9 @@ public final class ShadowCosmeticsScreen extends Screen
 			}
 		}
 
+		drawScrollRail(g, sbX, gridY, sbW, gridH, scrollOffset, maxScroll, "^",
+			"v", mx, my);
+
 		// Right preview card
 		blitTex(g, CARD_TEX, rx, ry, rw, lh);
 		drawClean(g, "SKIN PREVIEW", rx + 10, ry + 8, 0xFFB8C0D0);
@@ -211,9 +223,13 @@ public final class ShadowCosmeticsScreen extends Screen
 
 		int gridY = ly + 24;
 		int gridH = lh - 24;
-		int cols = lw >= 290 ? 3 : 2;
+		int sbW = 20;
+		int gridW = lw - sbW - 6;
+		int sbX = lx + gridW + 6;
+
+		int cols = gridW >= 280 ? 3 : 2;
 		int gap = 6;
-		int cardW = (lw - gap * (cols - 1)) / cols;
+		int cardW = (gridW - gap * (cols - 1)) / cols;
 		int cardH = 38;
 		int visibleRows = Math.max(1, gridH / (cardH + gap));
 
@@ -257,6 +273,9 @@ public final class ShadowCosmeticsScreen extends Screen
 			}
 		}
 
+		drawScrollRail(g, sbX, gridY, sbW, gridH, scrollOffset, maxScroll, "^",
+			"v", mx, my);
+
 		// Right wavy cape preview card
 		blitTex(g, CARD_TEX, rx, ry, rw, lh);
 		drawClean(g, "WAVY CAPE PREVIEW", rx + 10, ry + 8, 0xFFB8C0D0);
@@ -289,8 +308,7 @@ public final class ShadowCosmeticsScreen extends Screen
 		int y = py + 37;
 		int w = pw - 28;
 
-		drawClean(g, "IMPORT SKIN PNG (MOBILE FILES & GALLERY)", x, y,
-			0xFFFFFFFF);
+		drawClean(g, "IMPORT SKIN PNG (PNG FILES FIRST)", x, y, 0xFFFFFFFF);
 		drawButton(g, x + w - 62, y - 2, 62, 17, "CANCEL", false, mx, my);
 
 		int pillY = y + 20;
@@ -309,21 +327,30 @@ public final class ShadowCosmeticsScreen extends Screen
 		drawButton(g, x + w - 54, pillY, 54, 17, ".. UP", false, mx, my);
 
 		String pathStr = currentDir != null ? currentDir.toString() : "";
-		drawClean(g, trim(pathStr, w), x, pillY + 23, 0xFF8C92A0);
+		String countStr = browserPngCount + " PNG  •  " + browserDirCount
+			+ " DIR";
+		int countW = textW(countStr);
+		drawClean(g, trim(pathStr, Math.max(60, w - countW - 12)), x,
+			pillY + 23, 0xFF8C92A0);
+		drawClean(g, countStr, x + w - countW, pillY + 23,
+			browserPngCount > 0 ? 0xFF7CF2B8 : 0xFF7D8394);
 
 		int listY = pillY + 36;
 		int listH = ph - (listY - py) - 22;
+		int sbW = 38;
+		int listW = w - sbW - 6;
+		int sbX = x + listW + 6;
 		int rowH = 18;
 		int visible = Math.max(1, listH / rowH);
 		int maxScroll = Math.max(0, browserEntries.size() - visible);
 		browserScroll = Math.max(0, Math.min(browserScroll, maxScroll));
 
-		blitTex(g, CARD_TEX, x, listY, w, listH);
+		blitTex(g, CARD_TEX, x, listY, listW, listH);
 
 		if(browserEntries.isEmpty())
 		{
 			drawClean(g,
-				"No PNG skins or folders here. Pick Gallery, Pictures, or Downloads above.",
+				"No PNG skins or folders here. Pick Downloads, Gallery, or Saved above.",
 				x + 8, listY + 12, 0xFF8A90A2);
 		}else
 		{
@@ -335,20 +362,57 @@ public final class ShadowCosmeticsScreen extends Screen
 				Path entry = browserEntries.get(idx);
 				int ry = listY + i * rowH;
 				boolean isDir = Files.isDirectory(entry);
-				boolean hover = isIn(mx, my, x, ry, w, rowH);
+				boolean hover = isIn(mx, my, x, ry, listW, rowH);
 				if(hover)
-					g.fill(x + 2, ry, x + w - 2, ry + rowH, 0x33FFFFFF);
+					g.fill(x + 2, ry, x + listW - 2, ry + rowH, 0x33FFFFFF);
 				String tag = isDir ? "[DIR] " : "[PNG] ";
-				int col = isDir ? 0xFFB8C4E0
-					: (hover ? 0xFFFFFFFF : 0xFFD4D8E2);
+				int col = isDir
+					? (hover ? 0xFFDCE4F5 : 0xFF94A0B8)
+					: (hover ? 0xFFFFFFFF : 0xFF7CF2B8);
 				drawClean(g,
-					trim(tag + entry.getFileName().toString(), w - 12), x + 6,
-					ry + 5, col);
+					trim(tag + entry.getFileName().toString(), listW - 12),
+					x + 6, ry + 5, col);
 			}
 		}
 
+		// Right-side UP / DOWN scroll buttons + proportional scrollbar thumb
+		drawScrollRail(g, sbX, listY, sbW, listH, browserScroll, maxScroll,
+			"^ UP", "v DN", mx, my);
+
 		if(System.currentTimeMillis() < statusUntilMs && !statusMsg.isEmpty())
 			drawClean(g, statusMsg, x, py + ph - 16, 0xFFFFD080);
+	}
+
+	private void drawScrollRail(GuiGraphicsExtractor g, int x, int y, int w,
+		int h, int scroll, int maxScroll, String upLabel, String dnLabel,
+		int mx, int my)
+	{
+		int btnH = Math.min(22, Math.max(16, h / 4));
+		boolean canUp = scroll > 0;
+		boolean canDn = scroll < maxScroll;
+
+		drawButton(g, x, y, w, btnH, upLabel, canUp && isIn(mx, my, x, y, w, btnH),
+			mx, my);
+		drawButton(g, x, y + h - btnH, w, btnH, dnLabel,
+			canDn && isIn(mx, my, x, y + h - btnH, w, btnH), mx, my);
+
+		int trackY = y + btnH + 4;
+		int trackH = h - btnH * 2 - 8;
+		if(trackH >= 12)
+		{
+			int trackX = x + w / 2 - 2;
+			g.fill(trackX, trackY, trackX + 4, trackY + trackH, 0x33FFFFFF);
+			if(maxScroll > 0)
+			{
+				int thumbH = Math.max(12,
+					trackH / Math.max(2, maxScroll + 1));
+				int travel = Math.max(0, trackH - thumbH);
+				int thumbY = trackY
+					+ Math.round(travel * (scroll / (float)maxScroll));
+				g.fill(trackX, thumbY, trackX + 4, thumbY + thumbH,
+					0xDDFFFFFF);
+			}
+		}
 	}
 
 	private void drawSkinFace(GuiGraphicsExtractor g, Identifier tex, int x,
@@ -525,7 +589,7 @@ public final class ShadowCosmeticsScreen extends Screen
 	{
 		if(isIn(mx, my, lx, ly, 140, 18))
 		{
-			openBrowser(ShadowCosmeticsManager.getQuickImportRoots().get(0));
+			openBrowser(defaultBrowserRoot());
 			return true;
 		}
 		if(isIn(mx, my, lx + 146, ly, 88, 18))
@@ -550,12 +614,29 @@ public final class ShadowCosmeticsScreen extends Screen
 
 		int gridY = ly + 24;
 		int gridH = lh - 24;
-		int cols = lw >= 290 ? 3 : 2;
+		int sbW = 20;
+		int gridW = lw - sbW - 6;
+		int sbX = lx + gridW + 6;
+		int cols = gridW >= 280 ? 3 : 2;
 		int gap = 6;
-		int cardW = (lw - gap * (cols - 1)) / cols;
+		int cardW = (gridW - gap * (cols - 1)) / cols;
 		int cardH = 38;
 		int visibleRows = Math.max(1, gridH / (cardH + gap));
 		List<SkinEntry> skins = ShadowCosmeticsManager.getAllSkins();
+		int totalRows = (skins.size() + cols - 1) / cols;
+		int maxScroll = Math.max(0, totalRows - visibleRows);
+
+		int btnH = Math.min(22, Math.max(16, gridH / 4));
+		if(isIn(mx, my, sbX, gridY, sbW, btnH))
+		{
+			scrollOffset = Math.max(0, scrollOffset - 1);
+			return true;
+		}
+		if(isIn(mx, my, sbX, gridY + gridH - btnH, sbW, btnH))
+		{
+			scrollOffset = Math.min(maxScroll, scrollOffset + 1);
+			return true;
+		}
 
 		for(int row = 0; row < visibleRows; row++)
 		{
@@ -614,12 +695,29 @@ public final class ShadowCosmeticsScreen extends Screen
 
 		int gridY = ly + 24;
 		int gridH = lh - 24;
-		int cols = lw >= 290 ? 3 : 2;
+		int sbW = 20;
+		int gridW = lw - sbW - 6;
+		int sbX = lx + gridW + 6;
+		int cols = gridW >= 280 ? 3 : 2;
 		int gap = 6;
-		int cardW = (lw - gap * (cols - 1)) / cols;
+		int cardW = (gridW - gap * (cols - 1)) / cols;
 		int cardH = 38;
 		int visibleRows = Math.max(1, gridH / (cardH + gap));
 		List<CapeEntry> capes = ShadowCosmeticsManager.getAllCapes();
+		int totalRows = (capes.size() + cols - 1) / cols;
+		int maxScroll = Math.max(0, totalRows - visibleRows);
+
+		int btnH = Math.min(22, Math.max(16, gridH / 4));
+		if(isIn(mx, my, sbX, gridY, sbW, btnH))
+		{
+			scrollOffset = Math.max(0, scrollOffset - 1);
+			return true;
+		}
+		if(isIn(mx, my, sbX, gridY + gridH - btnH, sbW, btnH))
+		{
+			scrollOffset = Math.min(maxScroll, scrollOffset + 1);
+			return true;
+		}
 
 		for(int row = 0; row < visibleRows; row++)
 		{
@@ -681,8 +779,25 @@ public final class ShadowCosmeticsScreen extends Screen
 
 		int listY = pillY + 36;
 		int listH = ph - (listY - py) - 22;
+		int sbW = 38;
+		int listW = w - sbW - 6;
+		int sbX = x + listW + 6;
 		int rowH = 18;
 		int visible = Math.max(1, listH / rowH);
+		int maxScroll = Math.max(0, browserEntries.size() - visible);
+		int step = Math.max(1, visible - 1);
+		int btnH = Math.min(22, Math.max(16, listH / 4));
+
+		if(isIn(mx, my, sbX, listY, sbW, btnH))
+		{
+			browserScroll = Math.max(0, browserScroll - step);
+			return true;
+		}
+		if(isIn(mx, my, sbX, listY + listH - btnH, sbW, btnH))
+		{
+			browserScroll = Math.min(maxScroll, browserScroll + step);
+			return true;
+		}
 
 		for(int i = 0; i < visible; i++)
 		{
@@ -690,7 +805,7 @@ public final class ShadowCosmeticsScreen extends Screen
 			if(idx >= browserEntries.size())
 				break;
 			int ry = listY + i * rowH;
-			if(isIn(mx, my, x, ry, w, rowH))
+			if(isIn(mx, my, x, ry, listW, rowH))
 			{
 				Path chosen = browserEntries.get(idx);
 				if(Files.isDirectory(chosen))
@@ -709,16 +824,31 @@ public final class ShadowCosmeticsScreen extends Screen
 		return false;
 	}
 
+	private static Path defaultBrowserRoot()
+	{
+		List<Path> roots = ShadowCosmeticsManager.getQuickImportRoots();
+		for(Path r : roots)
+		{
+			String s = r.toString().toLowerCase();
+			if(s.endsWith("download") || s.endsWith("downloads"))
+				return r;
+		}
+		return roots.get(0);
+	}
+
 	private void openBrowser(Path dir)
 	{
 		browserOpen = true;
 		currentDir = dir;
 		browserScroll = 0;
 		browserEntries.clear();
+		browserPngCount = 0;
+		browserDirCount = 0;
+
 		try(var stream = Files.list(dir))
 		{
+			List<PngEntry> pngs = new ArrayList<>();
 			List<Path> dirs = new ArrayList<>();
-			List<Path> pngs = new ArrayList<>();
 			stream.forEach(p -> {
 				String n = p.getFileName().toString();
 				if(n.startsWith("."))
@@ -726,17 +856,35 @@ public final class ShadowCosmeticsScreen extends Screen
 				if(Files.isDirectory(p))
 					dirs.add(p);
 				else if(n.toLowerCase().endsWith(".png"))
-					pngs.add(p);
+					pngs.add(new PngEntry(p, getModifiedMillis(p)));
 			});
-			Comparator<Path> cmp = Comparator
-				.comparing(p -> p.getFileName().toString().toLowerCase());
-			dirs.sort(cmp);
-			pngs.sort(cmp);
+
+			// Show newest PNG files first, then folders alphabetically
+			pngs.sort(Comparator.comparingLong(PngEntry::modifiedMs).reversed()
+				.thenComparing(
+					e -> e.path().getFileName().toString().toLowerCase()));
+			dirs.sort(Comparator
+				.comparing(p -> p.getFileName().toString().toLowerCase()));
+
+			for(PngEntry pe : pngs)
+				browserEntries.add(pe.path());
 			browserEntries.addAll(dirs);
-			browserEntries.addAll(pngs);
+			browserPngCount = pngs.size();
+			browserDirCount = dirs.size();
 		}catch(Exception e)
 		{
 			showStatus("Cannot access folder (check storage permission).");
+		}
+	}
+
+	private static long getModifiedMillis(Path p)
+	{
+		try
+		{
+			return Files.getLastModifiedTime(p).toMillis();
+		}catch(Exception ignored)
+		{
+			return 0L;
 		}
 	}
 
