@@ -172,6 +172,20 @@ public final class ShadowFeatherRuntime implements GUIRenderListener,
 			mc.gui.setScreen(new ShadowFeatherScreen(null));
 		wasMenuKeyDown = menuDown;
 
+		// FreeLook state is updated inside ShadowFreeLookCameraMixin right before Camera.setRotation
+	}
+
+	public static void updateFreeLook()
+	{
+		ensureRegistered();
+		Minecraft mc = Minecraft.getInstance();
+		if(mc == null || mc.player == null)
+		{
+			freeLookHolding = false;
+			freeLookReturning = false;
+			return;
+		}
+
 		// 2. First-Person Hold-to-FreeLook (no forced third-person view!)
 		long nowNs = System.nanoTime();
 		float dt = lastFreeLookNs == 0L ? 0.016F
